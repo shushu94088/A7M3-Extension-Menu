@@ -1,0 +1,943 @@
+/* m3_tab7d.c - 第 7 类「拓展菜单」完整版（2 页 10 项，对齐 a7r3-ram-extension-menu）
+ *
+ * 第 1 页（6 项）：
+ *   [0] 屏蔽曝光补偿波轮   开/关            proc 0x7f01
+ *   [1] 水平仪与直方图同显 开/关            proc 0x7f02
+ *   [2] 相册显示焦点位置   开/关            proc 0x7f03
+ *   [3] 菜单触摸控制       开/关            proc 0x7f0a
+ *   [4] 快门自定义音效     关闭/机械/电子/均 proc 0x7f04
+ *   [5] 快门音效音量       低/中/高          proc 0x7f05
+ * 第 2 页（4 项）：
+ *   [6] 选择快门音效       内置+音效列表     proc 0x7f07
+ *   [7] 试听当前快门音效   执行              proc 0x7f06
+ *   [8] 刷新SD卡音效列表   执行+结果弹窗     proc 0x7f08
+ *   [9] 恢复全部默认设置   执行              proc 0x7f09
+ *
+ * 机制（全部沿用已真机验证的 m3_tab7b/c 路线）：
+ *   - 自建 40B 节点树（Tab→Page→Item→Option），只改 root->children/count，原生 6 类零改动；
+ *   - 文字：GEN_Label::setText GOT 钩子 → setTextDirect，合成 ID 0x7f01xxxx；
+ *   - 选择行：原生弹窗 + harvest() 状态回读（子节点 state==2 的序号）；
+ *   - 执行行（试听/恢复默认）：PAS_MenuListPopup::openMenuPopup GOT 钩子拦截并抑制弹窗；
+ *     刷新行：拦截后重扫、更新结果文本、放行原生弹窗显示结果（同 A7R3 的结果弹窗）；
+ *   - 状态持久化：/tmp/jiritsu/m3cfg2.bin（12B v2）+ 回写旧 m3cfg.bin（兼容旧插件）。
+ *
+ * 红线（doc 31 §八）：不动原生页行数组；不按 sprite 改写标签；回调里不重建节点；
+ * 不合成按键；属性记录逐字复制原生模板（含 last/count 语义）。
+ */
+#include "m3_sys.h"
+#include "m3_log.h"
+#include "m3_cfg.h"
+
+#define ROOT_OFF      0xa673dcu
+/* 文本路径 ×3（docs/37 §八教训：行标题与弹窗选项走不同 GOT，缺一则弹窗“没有数据”） */
+#define TEXT_GOT      0x8e5ae8u     /* vu2 导入 GEN_Label::setText（行标题路径） */
+#define LIBOBJ_TEXT_GOT   0x126d254u /* libObj 内部 GEN_Label::setText */
+#define LIBOBJ_SPR_GOT    0x126b544u /* TextSprite::setString(uint)（=A7R3 合成文字钩点） */
+#define LIBOBJ_SETTEXT        0x10dcc5u  /* GEN_Label::setText 真身 */
+#define LIBOBJ_SETTEXT_DIRECT 0x10d26bu  /* GEN_Label::setTextDirect */
+#define LIBOBJ_SPR_SETSTR     0x5f5311u  /* TextSprite::setString(uint) 真身 */
+#define LIBOBJ_SPR_DIRECT     0x5f54a9u  /* TextSprite::setString(const char*) */
+#define KEYB_GOT      0x8e3e58u
+#define POPUP_GOT     0x8e4d88u
+#define POPUP_REAL    0x54fefdu     /* PAS_MenuListPopup::openMenuPopup（Thumb 位已含） */
+/* .plt 区间（readelf -S 实测，用于 JUMP_SLOT 身份校验：已解析=真身|1，未解析=PLT 桩） */
+#define VU2_PLT_LO    0x157824u
+#define VU2_PLT_HI    0x15fbb4u
+#define OBJ_PLT_LO    0x0ffc24u
+#define OBJ_PLT_HI    0x107a0cu
+
+#define SND_DIR       "/tmp/jiritsu/sounds"
+#define SFX_CMD_PATH  "/tmp/jiritsu/sfx_cmd.txt"
+
+#define ID_TAB        0x7f010020u
+#define ID_T_BASE     0x7f010001u   /* 行标题 r=0..9 */
+#define ID_G_BASE     0x7f010011u   /* 行说明 r=0..9 */
+#define ID_SFXM_BASE  0x7f010031u   /* 快门音效模式 0..3 */
+#define ID_VOL_BASE   0x7f010041u   /* 音量 0..2 */
+#define ID_EXEC       0x7f010051u
+#define ID_OK         0x7f010052u
+#define ID_SCAN       0x7f010061u   /* 扫描结果（动态） */
+#define ID_SND_BASE   0x7f010100u   /* 音效名 i（0=内置） */
+#define STR_ON        0x0204e109u
+#define STR_OFF       0x0204e0d2u
+
+#define NROWS         10u
+#define PAGE1_ROWS    6u
+#define MAX_SND       16u
+#define MAX_OPTS      (MAX_SND + 1u)
+
+static int lfd = -1;
+static char mbuf[262144];
+struct mrange { unsigned int start, end, w, a; };
+static struct mrange segs[1024];
+static int nseg = 0;
+
+static unsigned int g_vu2 = 0, g_obj = 0;
+static void (*g_real_lbl)(void *, unsigned) = 0;        /* GEN_Label::setText */
+static void (*g_direct_lbl)(void *, const char *) = 0;  /* GEN_Label::setTextDirect */
+static void (*g_real_spr)(void *, unsigned) = 0;        /* TextSprite::setString(uint) */
+static void (*g_direct_spr)(void *, const char *) = 0;  /* TextSprite::setString(char*) */
+static void (*g_key_inh)(int, int) = 0;
+static int (*g_real_popup)(void *, void *, unsigned) = 0;
+static int g_popup_hooked = 0;
+static unsigned int g_logs = 0;
+static unsigned int g_txtmiss = 0;   /* 未映射合成 ID 采样计数 */
+
+/* 每行当前选中的选项（0 基）；行 0..3 开关、4 模式、5 音量、6 音效 */
+static unsigned int g_sel[NROWS];
+static struct m3_cfg g_cfg;
+
+/* 第 6 行动态音效列表 */
+static char g_snames[MAX_SND][32];
+static unsigned int g_nsnd = 0;
+
+/* 第 8 行扫描结果文本 */
+static char g_scan_txt[40];
+static unsigned int g_scan_len = 0;
+
+static unsigned int N_TAB[10] __attribute__((aligned(4)));
+static unsigned int N_PAGE[2][10] __attribute__((aligned(4)));
+static unsigned int N_ITEM[NROWS][10] __attribute__((aligned(4)));
+static unsigned int N_OPT[NROWS][MAX_OPTS][10] __attribute__((aligned(4)));
+
+static unsigned int A_ROOT_CH[8] __attribute__((aligned(4)));
+static unsigned int A_TAB_CH[2] __attribute__((aligned(4)));
+static unsigned int A_PAGE_CH[2][PAGE1_ROWS] __attribute__((aligned(4)));
+static unsigned int A_ITEM_CH[NROWS][MAX_OPTS] __attribute__((aligned(4)));
+
+static unsigned int A_R_TAB[24] __attribute__((aligned(4)));
+static unsigned int A_R_PAGE[2][24] __attribute__((aligned(4)));
+static unsigned int A_R_ITEM[NROWS][48] __attribute__((aligned(4)));
+static unsigned int A_R_OPT[NROWS][MAX_OPTS][48] __attribute__((aligned(4)));
+static unsigned int A_P_TAB[2] __attribute__((aligned(4)));
+static unsigned int A_P_PAGE[2][2] __attribute__((aligned(4)));
+static unsigned int A_P_ITEM[NROWS][2] __attribute__((aligned(4)));
+static unsigned int A_P_OPT[NROWS][MAX_OPTS][2] __attribute__((aligned(4)));
+
+/* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 里按实际数改) / 执行 / 结果+确定 / 执行 */
+static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1 };
+
+static const char *g_title[NROWS] = {
+    "屏蔽曝光补偿波轮", "水平仪与直方图同显", "相册显示焦点位置", "菜单触摸控制",
+    "快门自定义音效", "快门音效音量", "选择快门音效", "试听当前快门音效",
+    "刷新SD卡音效列表", "恢复全部默认设置"
+};
+static const char *g_guide[NROWS] = {
+    "将曝光补偿拨盘输入固定为0防误触", "电子水平仪模式下同步显示实时直方图",
+    "回放照片时叠加标注对焦点位置", "支持触摸操作菜单大类翻页与弹窗",
+    "设置自定义快门音的触发模式", "调节自定义快门音播放音量",
+    "选择内置或内存卡中的快门音效", "立即试听当前选择的快门音效",
+    "重新扫描音效目录并显示结果", "将所有增强开关与音效恢复默认"
+};
+static const char *g_sfxmode_txt[4] = { "关闭", "机械快门启用", "电子快门启用", "均启用" };
+static const char *g_vol_txt[3] = { "低", "中", "高" };
+
+static unsigned long slen(const char *s) { unsigned long n = 0; while (s[n]) n++; return n; }
+static int seq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+
+static void ensure_log(void)
+{
+    if (lfd >= 0) return;
+    lfd = m3_open("/tmp/jiritsu/tab7mgr.txt", M3_O_WRONLY | M3_O_CREAT | M3_O_APPEND);
+}
+static void Ls(const char *s) { ensure_log(); if (lfd >= 0) m3_write(lfd, s, slen(s)); }
+static void Lc(char c) { ensure_log(); if (lfd >= 0) m3_write(lfd, &c, 1); }
+static void Ld2(unsigned int v)
+{
+    if (lfd < 0) return;
+    char b[12]; int i = 11;
+    if (!v) b[i--] = '0';
+    while (v && i >= 0) { b[i--] = (char)('0' + v % 10); v /= 10; }
+    m3_write(lfd, &b[i + 1], (unsigned long)(11 - i));
+}
+static void Lh2(unsigned int v)
+{
+    if (lfd < 0) return;
+    char b[10]; b[0] = '0'; b[1] = 'x';
+    for (int i = 9; i >= 2; i--) { unsigned int d = v & 0xF; b[i] = (char)(d < 10 ? '0' + d : 'a' + d - 10); v >>= 4; }
+    m3_write(lfd, b, 10);
+}
+static void Lkv(const char *k, unsigned int v) { Ls(" "); Ls(k); Ls("="); Ld2(v); }
+static void Lkh(const char *k, unsigned int v) { Ls(" "); Ls(k); Ls("="); Lh2(v); }
+static void Lnl(void) { Ls("\n"); }
+
+static unsigned long read_all(const char *path, char *buf, unsigned long cap)
+{
+    int fd = m3_open(path, M3_O_RDONLY);
+    if (fd < 0) return 0;
+    unsigned long total = 0; long n;
+    while (total < cap && (n = m3_read(fd, buf + total, cap - total)) > 0) total += (unsigned long)n;
+    m3_close(fd);
+    return total;
+}
+static unsigned int find_base(const char *name)
+{
+    unsigned long n = read_all("/proc/self/maps", mbuf, sizeof(mbuf));
+    if (!n) return 0;
+    unsigned long nl = slen(name), i = 0;
+    while (i < n) {
+        unsigned long le = i;
+        while (le < n && mbuf[le] != '\n') le++;
+        unsigned long q = i;
+        while (q + nl <= le) {
+            unsigned long k = 0;
+            while (k < nl && mbuf[q + k] == name[k]) k++;
+            if (k == nl) {
+                unsigned int s = 0; unsigned long p = i;
+                while (p < le && mbuf[p] != '-') {
+                    int d = -1; char ch = mbuf[p];
+                    if (ch >= '0' && ch <= '9') d = ch - '0'; else if (ch >= 'a' && ch <= 'f') d = ch - 'a' + 10;
+                    if (d < 0) break;
+                    s = (s << 4) | (unsigned int)d; p++;
+                }
+                return s;
+            }
+            q++;
+        }
+        i = le + 1;
+    }
+    return 0;
+}
+static void parse_maps(void)
+{
+    unsigned long n = read_all("/proc/self/maps", mbuf, sizeof(mbuf));
+    int c = 0; unsigned long i = 0;
+    while (i < n && c < 1024) {
+        unsigned long le = i;
+        while (le < n && mbuf[le] != '\n') le++;
+        unsigned int s = 0, e = 0; unsigned long p = i;
+        while (p < le && mbuf[p] != '-') {
+            int d = -1; char ch = mbuf[p];
+            if (ch >= '0' && ch <= '9') d = ch - '0'; else if (ch >= 'a' && ch <= 'f') d = ch - 'a' + 10;
+            if (d < 0) break;
+            s = (s << 4) | (unsigned int)d; p++;
+        }
+        if (p < le && mbuf[p] == '-') p++;
+        while (p < le && mbuf[p] != ' ') {
+            int d = -1; char ch = mbuf[p];
+            if (ch >= '0' && ch <= '9') d = ch - '0'; else if (ch >= 'a' && ch <= 'f') d = ch - 'a' + 10;
+            if (d < 0) break;
+            e = (e << 4) | (unsigned int)d; p++;
+        }
+        int w = 0, acc = 0;
+        if (p + 3 < le && mbuf[p] == ' ') { w = (mbuf[p + 2] == 'w'); acc = (mbuf[p + 3] == 'x'); }
+        if (e > s) { segs[c].start = s; segs[c].end = e; segs[c].w = w; segs[c].a = acc; c++; }
+        i = le + 1;
+    }
+    nseg = c;
+}
+static int in_seg(unsigned int a, unsigned int len)
+{
+    for (int i = 0; i < nseg; i++)
+        if (a >= segs[i].start && (unsigned long)a + len <= (unsigned long)segs[i].end) return 1;
+    return 0;
+}
+static int in_w(unsigned int a, unsigned int len)
+{
+    for (int i = 0; i < nseg; i++)
+        if (a >= segs[i].start && (unsigned long)a + len <= (unsigned long)segs[i].end) return segs[i].w;
+    return 0;
+}
+static unsigned int rd(unsigned int a)
+{
+    if (!in_seg(a, 4)) return 0xdeadbeefu;
+    return *(volatile unsigned int *)a;
+}
+static long mprotect_rw(unsigned long addr, unsigned long len, int prot)
+{
+    return m3_syscall3(125, (long)addr, (long)len, prot);
+}
+static void wr32(unsigned int a, unsigned int v)
+{
+    *(volatile unsigned int *)a = v;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+}
+
+/* ---------------- 配置 <-> 行状态 ---------------- */
+static void cfg_from_sel(void)
+{
+    g_cfg.b[M3_CFGIDX_EV] = (g_sel[0] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_DUAL] = (g_sel[1] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_PBFOCUS] = (g_sel[2] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[3] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[4] & 3u);
+    g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[5] % 3u);
+}
+static void sel_from_cfg(void)
+{
+    g_sel[0] = g_cfg.b[M3_CFGIDX_EV] ? 0u : 1u;
+    g_sel[1] = g_cfg.b[M3_CFGIDX_DUAL] ? 0u : 1u;
+    g_sel[2] = g_cfg.b[M3_CFGIDX_PBFOCUS] ? 0u : 1u;
+    g_sel[3] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
+    g_sel[4] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
+    g_sel[5] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
+}
+static void apply_ev(void)
+{
+    if (g_key_inh) {
+        g_key_inh(0x70d2, (g_sel[0] == 0u) ? 1 : 0);
+        g_key_inh(0x70d3, (g_sel[0] == 0u) ? 1 : 0);
+    }
+}
+
+/* ---------------- 音效目录 ---------------- */
+static int ends_adf(const char *n)
+{
+    unsigned long l = slen(n);
+    return l > 4 && n[l - 4] == '.' && (n[l - 3] | 0x20) == 'a' && (n[l - 2] | 0x20) == 'd' && (n[l - 1] | 0x20) == 'f';
+}
+static int ends_wav(const char *n)
+{
+    unsigned long l = slen(n);
+    return l > 4 && n[l - 4] == '.' && (n[l - 3] | 0x20) == 'w' && (n[l - 2] | 0x20) == 'a' && (n[l - 1] | 0x20) == 'v';
+}
+
+static void scan_sounds(void)
+{
+    unsigned char dbuf[2048] __attribute__((aligned(8)));
+    g_nsnd = 0;
+    int fd = m3_open(SND_DIR, M3_O_RDONLY);
+    if (fd < 0) { Ls("snd dir open fail\n"); return; }
+    for (int round = 0; round < 6 && g_nsnd < MAX_SND; round++) {
+        long n = m3_getdents64(fd, dbuf, sizeof(dbuf));
+        if (n <= 0) break;
+        long off = 0;
+        while (off < n && g_nsnd < MAX_SND) {
+            unsigned int reclen = *(unsigned short *)(dbuf + off + 16);
+            unsigned char dtype = dbuf[off + 18];
+            const char *name = (const char *)(dbuf + off + 19);
+            if (dtype == 8u && (ends_adf(name) || ends_wav(name)) && name[0] != '.') {
+                /* 存完整文件名（含扩展名，与参考仓库一致；.wav 由 sfx13 机内编码） */
+                char *dst = g_snames[g_nsnd];
+                unsigned long l = slen(name), k = 0;
+                for (; k < l && k < 31u; k++) dst[k] = name[k];
+                dst[k] = 0;
+                g_nsnd++;
+            }
+            if (!reclen) break;
+            off += reclen;
+        }
+    }
+    m3_close(fd);
+    Lkv("snds", g_nsnd); Lnl();
+}
+
+static void set_scan_text(unsigned int n, int popup)
+{
+    /* "已扫描 N 个音效"（ASCII 数字 + 中文固定串，避免 libc） */
+    char *p = g_scan_txt;
+    const char *a = popup ? "刷新成功!找到 " : "已找到 ";
+    const char *b = " 个音效";
+    unsigned int v = n, rev = 0, cnt = 0;
+    while (*a) *p++ = *a++;
+    if (!v) { *p++ = '0'; }
+    else {
+        while (v) { rev = rev * 10 + (v % 10); v /= 10; cnt++; }
+        while (cnt--) { *p++ = (char)('0' + (rev % 10)); rev /= 10; }
+    }
+    while (*b) *p++ = *b++;
+    *p = 0;
+    g_scan_len = (unsigned int)(p - g_scan_txt);
+    (void)g_scan_len;
+}
+
+static void read_cur(void)
+{
+    char b[40];
+    g_sel[6] = 0;
+    int fd = m3_open(SND_DIR "/cur.txt", M3_O_RDONLY);
+    if (fd < 0) return;
+    long n = m3_read(fd, b, 39);
+    m3_close(fd);
+    if (n <= 0) return;
+    b[n] = 0;
+    while (n > 0 && (b[n - 1] == '\n' || b[n - 1] == '\r' || b[n - 1] == ' ')) b[--n] = 0;
+    if (seq(b, "builtin")) { g_sel[6] = 0; return; }
+    for (unsigned int i = 0; i < g_nsnd; i++)
+        if (seq(b, g_snames[i])) { g_sel[6] = i + 1u; break; }
+    /* 旧格式容错：去掉 .adf 后缀再配一次（历史 cur.txt 可能是裸名） */
+    if (g_sel[6] == 0u && n > 4 && ends_adf(b)) {
+        b[n - 4] = 0;
+        for (unsigned int i = 0; i < g_nsnd; i++) {
+            char t[36]; unsigned long l = slen(g_snames[i]), k = 0;
+            for (; k < l && k < 31u; k++) t[k] = g_snames[i][k];
+            if (l > 4 && t[l - 4] == '.') t[l - 4] = 0;
+            if (seq(b, t)) { g_sel[6] = i + 1u; break; }
+        }
+    }
+}
+
+static void write_cur(unsigned int idx)
+{
+    char line[40];
+    unsigned k = 0;
+    if (idx == 0u) {
+        const char *s = "builtin\n";
+        while (*s) line[k++] = *s++;
+    } else if (idx <= g_nsnd) {
+        const char *s = g_snames[idx - 1u];
+        while (*s && k < 35u) line[k++] = *s++;
+        line[k++] = '\n';
+    } else return;
+    int fd = m3_open(SND_DIR "/cur.txt", M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
+    if (fd < 0) { Ls("cur write fail\n"); return; }
+    m3_write(fd, line, k);
+    m3_close(fd);
+    Ls("cur -> "); for (unsigned i = 0; i < k - 1u; i++) Lc(line[i]); Lnl();
+}
+
+/* ---------------- 节点工具 ---------------- */
+static unsigned int copy_props(unsigned int src_props, unsigned int *recs, unsigned int *out_props,
+                               unsigned int want0, unsigned int want6, unsigned int want_proc)
+{
+    unsigned int r = rd(src_props);
+    unsigned int last = rd(src_props + 4u);
+    if (!in_seg(r, 12u) || last > 20u) return 0;
+    unsigned int cnt = last + 1u;
+    for (unsigned int k = 0; k < cnt; k++) {
+        unsigned int key = rd(r + k * 12u);
+        unsigned int kind = rd(r + k * 12u + 4u);
+        unsigned int val = rd(r + k * 12u + 8u);
+        if (key == 0u && want0) val = want0;
+        else if (key == 6u && want6) val = want6;
+        else if (key == 0x0eu && want_proc) val = want_proc;
+        recs[k * 3u] = key; recs[k * 3u + 1u] = kind; recs[k * 3u + 2u] = val;
+    }
+    out_props[0] = (unsigned int)&recs[0];
+    out_props[1] = last;
+    return cnt;
+}
+/* 在已复制的属性里改某个 key 的值（如 0xb 页号）；返回 1=改到 */
+static int patch_prop(unsigned int *out_props, unsigned int key, unsigned int val)
+{
+    unsigned int r = out_props[0];
+    unsigned int last = out_props[1];
+    if (!r || last > 20u) return 0;
+    for (unsigned int k = 0; k <= last; k++) {
+        if (*(volatile unsigned int *)(r + k * 12u) == key) {
+            *(volatile unsigned int *)(r + k * 12u + 8u) = val;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* 选项取值唯一化：key 0xf/0x10 → 选项序号（克隆模板的重复值是"切换失灵"根因，docs/37 §八） */
+static void patch_val_recs(unsigned int *recs, unsigned int last, unsigned int val)
+{
+    for (unsigned int k = 0; k <= last && k < 20u; k++) {
+        if (recs[k * 3u] == 0x0fu || recs[k * 3u] == 0x10u) recs[k * 3u + 2u] = val;
+    }
+}
+static void node_copy(unsigned int *dst, unsigned int src)
+{
+    for (unsigned int w = 0; w < 10u; w++) dst[w] = rd(src + w * 4u);
+}
+
+/* ---------------- 行构建 ----------------
+ * opt_kind: 0=开/关(原生串) 1=模式标签 2=音量标签 3=动态音效名 4=执行 5=结果+确定 */
+static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsigned int o1,
+                      unsigned int opt_kind, unsigned int proc)
+{
+    unsigned int nopt = g_nopts[r];
+    unsigned int i;
+    for (i = 0; i < nopt; i++) {
+        unsigned int src = (i == 0u) ? o0 : o1;
+        unsigned int spr = rd(src + 0x0cu);
+        unsigned int want0 = 0;
+        if (!in_seg(spr, 8u)) { Ls(" tpl props unmapped r="); Ld2(r); Lnl(); return; }
+        switch (opt_kind) {
+        case 0: want0 = (i == 0u) ? STR_ON : STR_OFF; break;
+        case 1: want0 = ID_SFXM_BASE + i; break;
+        case 2: want0 = ID_VOL_BASE + i; break;
+        case 3: want0 = ID_SND_BASE + i; break;
+        case 4: want0 = ID_EXEC; break;
+        case 5: want0 = (i == 0u) ? ID_SCAN : ID_OK; break;
+        default: break;
+        }
+        node_copy(N_OPT[r][i], src);
+        N_OPT[r][i][4] = (unsigned int)&N_ITEM[r][0];
+        N_OPT[r][i][5] = 5u;
+        N_OPT[r][i][7] = 1u;
+        N_OPT[r][i][8] = i + 1u;
+        {
+            unsigned int n = copy_props(spr, A_R_OPT[r][i], A_P_OPT[r][i], want0, 0u, 0u);
+            if (!n) { Ls(" opt props bad r="); Ld2(r); Lnl(); return; }
+            patch_val_recs(A_R_OPT[r][i], A_P_OPT[r][i][1], i);   /* val = 选项序号 */
+            N_OPT[r][i][3] = (unsigned int)&A_P_OPT[r][i][0];
+        }
+        A_ITEM_CH[r][i] = (unsigned int)&N_OPT[r][i][0];
+    }
+    N_ITEM[r][0] = vptr;
+    N_ITEM[r][1] = (unsigned int)&A_ITEM_CH[r][0];
+    N_ITEM[r][2] = nopt;
+    N_ITEM[r][3] = (unsigned int)&A_P_ITEM[r][0];
+    N_ITEM[r][4] = (unsigned int)&N_PAGE[r / PAGE1_ROWS][0];
+    N_ITEM[r][5] = 4u;
+    N_ITEM[r][6] = g_sel[r] + 1u;
+    /* 行级取值记录 = 当前值（0xf/0x10，与 sync_row_nodes 一致） */
+    patch_val_recs(A_R_ITEM[r], A_P_ITEM[r][1], g_sel[r]);
+    /* [7]/[8] = 页内 1 基序号（doc 31/24 实证约定；第 2 页的行是 1..4 而非 7..10） */
+    {
+        unsigned int ord = (r < PAGE1_ROWS) ? (r + 1u) : (r - PAGE1_ROWS + 1u);
+        N_ITEM[r][7] = ord;
+        N_ITEM[r][8] = ord;
+    }
+    N_ITEM[r][9] = 1u;
+    for (i = 0; i < nopt; i++) N_OPT[r][i][9] = (i == g_sel[r]) ? 2u : 1u;
+}
+
+/* ---------------- 状态回读 ---------------- */
+static void harvest(void)
+{
+    int changed = 0;
+    unsigned int r, i;
+    for (r = 0; r < 7u; r++) {          /* 0..6 选择行；7..9 动作行不回读 */
+        unsigned int nopt = g_nopts[r];
+        int want = -1;
+        for (i = 0; i < nopt && i < MAX_OPTS; i++)
+            if (N_OPT[r][i][9] == 2u) { want = (int)i; break; }
+        if (want < 0) continue;
+        if (N_ITEM[r][6] != (unsigned int)(want + 1)) N_ITEM[r][6] = (unsigned int)(want + 1);
+        if (g_sel[r] != (unsigned int)want) {
+            g_sel[r] = (unsigned int)want;
+            changed = 1;
+            if (r == 6u) write_cur(g_sel[6]);
+            if (g_logs++ < 60u) { Ls("SEL r="); Ld2(r); Ls(" ->"); Ld2((unsigned int)want); Lnl(); }
+        }
+    }
+    if (changed) {
+        cfg_from_sel();
+        m3_cfg_save(&g_cfg);
+        apply_ev();
+    }
+}
+
+/* ---------------- 文本解析 ---------------- */
+static const char *lookup(unsigned int id)
+{
+    if (id == ID_TAB) return "拓展菜单";
+    if (id >= ID_T_BASE && id < ID_T_BASE + NROWS) return g_title[id - ID_T_BASE];
+    if (id >= ID_G_BASE && id < ID_G_BASE + NROWS) return g_guide[id - ID_G_BASE];
+    if (id >= ID_SFXM_BASE && id < ID_SFXM_BASE + 4u) return g_sfxmode_txt[id - ID_SFXM_BASE];
+    if (id >= ID_VOL_BASE && id < ID_VOL_BASE + 3u) return g_vol_txt[id - ID_VOL_BASE];
+    if (id == ID_EXEC) return "执行";
+    if (id == ID_OK) return "确定";
+    if (id == ID_SCAN) return g_scan_txt;
+    if (id >= ID_SND_BASE && id < ID_SND_BASE + MAX_OPTS) {
+        unsigned int i = id - ID_SND_BASE;
+        if (i == 0u) return "内置测试音";
+        if (i - 1u < g_nsnd) return g_snames[i - 1u];
+        return "—";
+    }
+    return 0;
+}
+
+/* ---------------- 动作行 ---------------- */
+static void do_audition(void)
+{
+    const char *cmd = "P\n";
+    int fd = m3_open(SFX_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
+    if (fd >= 0) { m3_write(fd, cmd, 2); m3_close(fd); }
+    Ls("ACT audition\n");
+}
+static void do_rescan(void)
+{
+    scan_sounds();
+    if (g_sel[6] > g_nsnd) { g_sel[6] = 0; write_cur(0); }
+    read_cur();
+    set_scan_text(g_nsnd, 1);
+    Ls("ACT rescan\n");
+}
+static void do_reset(void)
+{
+    unsigned int r, i;
+    g_sel[0] = 1u; g_sel[1] = 1u; g_sel[2] = 1u; g_sel[3] = 1u;
+    g_sel[4] = 0u; g_sel[5] = 1u; g_sel[6] = 0u;
+    for (r = 0; r < 7u; r++) {
+        unsigned int nopt = g_nopts[r];
+        N_ITEM[r][6] = g_sel[r] + 1u;
+        for (i = 0; i < nopt && i < MAX_OPTS; i++)
+            N_OPT[r][i][9] = (i == g_sel[r]) ? 2u : 1u;
+    }
+    write_cur(0);
+    cfg_from_sel();
+    m3_cfg_save(&g_cfg);
+    apply_ev();
+    Ls("ACT reset-all\n");
+}
+
+/* ---------------- CmnViewProcessDataMgr 托管（A7R3 原方案；反汇编实证见 docs/37 §八） ----------------
+ * 引擎按 proc id 经 mgr 取/存值；原厂分发器只认 proc ≤ 0x269，自定义 proc 的
+ * getValue 恒 0（选项归零根因）、set/exec 落空（切换/执行失灵根因）。
+ * 单例对象就在 vu2+0xa61c18（word[0]=vptr=0x15808720，vptr[0]=D1 0x2f2691）。
+ * 换 vptr → 28 字副本（virtfn[0] 起），替换 get/set/exec/isGrayout/isDisable。 */
+#define MGR_GUARD_OFF   0xa61c14u
+#define MGR_INST_OFF    0xa61c18u
+#define MGR_VT_OFF      0x87f720u   /* vptr 值 = virtfn[0]；表基址 = -8（2 头字） */
+#define MGR_SLOT_GET    (2 + 3)     /* vptr+0x0c */
+#define MGR_SLOT_GRAY1  (2 + 9)     /* vptr+0x24 */
+#define MGR_SLOT_GRAY2  (2 + 11)    /* vptr+0x2c */
+#define MGR_SLOT_DIS1   (2 + 13)    /* vptr+0x34 */
+#define MGR_SLOT_DIS2   (2 + 14)    /* vptr+0x38 */
+#define MGR_SLOT_SET    (2 + 17)    /* vptr+0x44 */
+#define MGR_SLOT_EXEC   (2 + 21)    /* vptr+0x54 */
+
+static unsigned int g_mgr_vt[28];
+static int g_mgr_ok = 0;
+
+typedef int (*mgr_get_fn)(void *, unsigned, unsigned *);
+typedef int (*mgr_set_fn)(void *, unsigned, unsigned);
+typedef int (*mgr_exec_fn)(void *, unsigned);
+static mgr_get_fn g_real_get;
+static mgr_set_fn g_real_set;
+static mgr_exec_fn g_real_exec;
+
+static int row_for_proc(unsigned int proc)
+{
+    switch (proc) {
+    case 0x7f01u: return 0;
+    case 0x7f02u: return 1;
+    case 0x7f03u: return 2;
+    case 0x7f0au: return 3;
+    case 0x7f04u: return 4;
+    case 0x7f05u: return 5;
+    case 0x7f07u: return 6;
+    default: return -1;
+    }
+}
+
+static void sync_row_nodes(unsigned int r)
+{
+    unsigned int nopt = g_nopts[r], i;
+    N_ITEM[r][6] = g_sel[r] + 1u;
+    for (i = 0; i < nopt && i < MAX_OPTS; i++)
+        N_OPT[r][i][9] = (i == g_sel[r]) ? 2u : 1u;
+    /* 行级取值记录也同步（0xf/0x10 = 当前值；覆盖"引擎读行级值"的取值来源） */
+    patch_val_recs(A_R_ITEM[r], A_P_ITEM[r][1], g_sel[r]);
+}
+
+static int mgr_get_hook(void *self, unsigned proc, unsigned *out)
+{
+    int r = row_for_proc(proc);
+    if (r < 0) return g_real_get ? g_real_get(self, proc, out) : 0;
+    if (out) *out = g_sel[r];      /* 选项 val 已唯一化为序号，直接回 0 基序号 */
+    return 0;
+}
+
+static int mgr_set_hook(void *self, unsigned proc, unsigned val)
+{
+    int r = row_for_proc(proc);
+    unsigned int nopt;
+    if (r < 0) return g_real_set ? g_real_set(self, proc, val) : 0;
+    nopt = g_nopts[r];
+    if (nopt == 0u) return 0;
+    if (val >= nopt) val = nopt - 1u;
+    if (g_sel[r] != val) {
+        g_sel[r] = val;
+        sync_row_nodes(r);
+        if (r == 6u) write_cur(val);
+        cfg_from_sel();
+        m3_cfg_save(&g_cfg);
+        if (r == 0u) apply_ev();
+        Ls("MGR set r="); Ld2((unsigned)r); Ls(" ->"); Ld2(val); Lnl();
+    }
+    return 0;
+}
+
+static int mgr_exec_hook(void *self, unsigned proc)
+{
+    if (proc == 0x7f06u) { do_audition(); return 0; }
+    if (proc == 0x7f08u) { do_rescan(); return 0; }
+    if (proc == 0x7f09u) { do_reset(); return 0; }
+    return g_real_exec ? g_real_exec(self, proc) : 0;
+}
+
+static int mgr_gray_hook(void *self, unsigned proc) { (void)proc; return 0; }
+static int mgr_gray2_hook(void *self, unsigned proc, unsigned val) { (void)proc; (void)val; return 0; }
+static int mgr_dis_hook(void *self, unsigned proc) { (void)proc; return 0; }
+static int mgr_dis2_hook(void *self, unsigned proc, unsigned val) { (void)proc; (void)val; return 0; }
+
+static int mgr_install(void)
+{
+    unsigned int vptr, i;
+    unsigned char guard;
+    if (!in_seg(g_vu2 + MGR_INST_OFF, 4u)) { Ls("MGR inst unmap\n"); return 0; }
+    guard = *(volatile unsigned char *)(g_vu2 + MGR_GUARD_OFF);
+    if (!(guard & 1u)) { Ls("MGR guard!=1\n"); return 0; }
+    vptr = rd(g_vu2 + MGR_INST_OFF);          /* 对象 word[0] 即 vptr，勿再解引用 */
+    if (vptr != g_vu2 + MGR_VT_OFF) {
+        Ls("MGR vptr mismatch"); Lkh(" cur", vptr); Lkh(" want", g_vu2 + MGR_VT_OFF); Lnl();
+        return 0;
+    }
+    if (!in_seg(vptr - 8u, 30u * 4u)) { Ls("MGR vt unmap\n"); return 0; }
+    /* 28 字 = 2 头字（offset-to-top / RTTI）+ 26 槽（A7R3 同款；保住 vptr[-1] 可读） */
+    for (i = 0; i < 28u; i++) g_mgr_vt[i] = rd(vptr - 8u + i * 4u);
+    g_real_get  = (mgr_get_fn)g_mgr_vt[MGR_SLOT_GET];
+    g_real_set  = (mgr_set_fn)g_mgr_vt[MGR_SLOT_SET];
+    g_real_exec = (mgr_exec_fn)g_mgr_vt[MGR_SLOT_EXEC];
+    g_mgr_vt[MGR_SLOT_GET]   = (unsigned int)&mgr_get_hook;
+    g_mgr_vt[MGR_SLOT_SET]   = (unsigned int)&mgr_set_hook;
+    g_mgr_vt[MGR_SLOT_EXEC]  = (unsigned int)&mgr_exec_hook;
+    g_mgr_vt[MGR_SLOT_GRAY1] = (unsigned int)&mgr_gray_hook;
+    g_mgr_vt[MGR_SLOT_GRAY2] = (unsigned int)&mgr_gray2_hook;
+    g_mgr_vt[MGR_SLOT_DIS1]  = (unsigned int)&mgr_dis_hook;
+    g_mgr_vt[MGR_SLOT_DIS2]  = (unsigned int)&mgr_dis2_hook;
+    wr32(g_vu2 + MGR_INST_OFF, (unsigned int)&g_mgr_vt[2]);   /* vptr → 副本 virtfn[0] */
+    g_mgr_ok = 1;
+    Ls("MGR installed\n");
+    return 1;
+}
+
+static int popup_hook(void *self, void *openinfo, unsigned int node)
+{
+    if (g_logs < 24u) {
+        g_logs++;
+        Ls("POPUP node="); Lh2(node); Lkv(" r7", node == (unsigned int)&N_ITEM[7][0]);
+        Lkv(" r8", node == (unsigned int)&N_ITEM[8][0]);
+        Lkv(" r9", node == (unsigned int)&N_ITEM[9][0]); Lnl();
+    }
+    if (node == (unsigned int)&N_ITEM[7][0]) { do_audition(); return 0; }
+    if (node == (unsigned int)&N_ITEM[9][0]) { do_reset(); return 0; }
+    if (node == (unsigned int)&N_ITEM[8][0]) {
+        do_rescan();      /* 先重扫，再放行原生弹窗显示结果 */
+    }
+    return g_real_popup ? g_real_popup(self, openinfo, node) : 0;
+}
+
+/* 文本公共逻辑：is_spr=1 走 TextSprite 通道，否则 GEN_Label 通道 */
+static void text_common(void *sprite, unsigned id, int is_spr)
+{
+    const char *cs = lookup(id);
+    harvest();
+    if (!cs && id >= 0x7f010000u && id < 0x7f010200u) {
+        if (g_txtmiss < 24u) {
+            g_txtmiss++;
+            Ls("TXT miss id="); Lh2(id); Lkv(" spr", (unsigned int)is_spr); Lnl();
+        }
+    }
+    if (cs) {
+        if (is_spr) { if (g_direct_spr) { g_direct_spr(sprite, cs); return; } }
+        else { if (g_direct_lbl) { g_direct_lbl(sprite, cs); return; } }
+    }
+    if (is_spr) { if (g_real_spr) g_real_spr(sprite, id); }
+    else { if (g_real_lbl) g_real_lbl(sprite, id); }
+}
+static void settext_hook(void *sprite, unsigned id) { text_common(sprite, id, 0); }
+static void setstr_hook(void *sprite, unsigned id) { text_common(sprite, id, 1); }
+
+/* JUMP_SLOT 安装：现值必须是 真身|1（已解析）或模块 PLT 桩（未解析），否则 fail-closed */
+static int hook_slot(unsigned int slot, unsigned int real, void *fn,
+                     unsigned int plt_lo, unsigned int plt_hi, const char *name)
+{
+    unsigned int cur;
+    if (!in_seg(slot, 4u) || !in_w(slot, 4u)) { Ls("slot unmap "); Ls(name); Lnl(); return 0; }
+    cur = rd(slot);
+    /* 双方都清 Thumb 位再比（符号值可能自带位）；未解析 PLT 桩也接受 */
+    if ((cur & ~1u) != (real & ~1u) && !(cur >= plt_lo && cur < plt_hi)) {
+        Ls("slot identity fail "); Ls(name); Lkh(" cur", cur); Lkh(" want", real); Lnl();
+        return 0;
+    }
+    mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+    wr32(slot, (unsigned int)fn);
+    Ls("hook ok "); Ls(name); Lkh(" was", cur); Lnl();
+    return 1;
+}
+
+__attribute__((visibility("default")))
+int m3_treemgr_marker(void) { return 0x4d330502; }
+
+/* ---------------- rcv 链节拍：持久化 + 显示同步 ---------------- */
+static int (*g_next_rcv)(unsigned int, void **, int) = 0;
+static volatile unsigned int g_ticks = 0;
+static volatile unsigned int g_remounts = 0;
+
+static void full_install(void);
+static void sync_row_nodes(unsigned int r);   /* 定义在 mgr 区块 */
+
+/* 配置 → 显示状态同步（行 selected + 选项 state + 值记录） */
+static void cfg_sync(void)
+{
+    unsigned int r;
+    if (!m3_cfg_load(&g_cfg)) return;
+    sel_from_cfg();
+    for (r = 0; r < 7u; r++) sync_row_nodes(r);
+}
+
+static void persist_check(void)
+{
+    unsigned int root = g_vu2 + ROOT_OFF;
+    unsigned int cnt = rd(root + 8u);
+    if (cnt != 7u) {
+        g_remounts++;
+        Ls("PERSIST remount"); Lkv(" n", g_remounts); Lkv(" cnt", cnt); Lnl();
+        full_install();
+    }
+}
+
+static int rcv_chain(unsigned int qid, void **msg_out, int timeout)
+{
+    int rc = g_next_rcv ? g_next_rcv(qid, msg_out, timeout) : -1;
+    g_ticks++;
+    if ((g_ticks & 127u) == 1u) { persist_check(); cfg_sync(); }
+    return rc;
+}
+
+static void install_rcv_chain(void)
+{
+    unsigned int slot = g_obj + 0x0126d3e4u;   /* osal_rcv_msg_tmo GOT */
+    if (!in_seg(slot, 4u)) { Ls("rcv slot unmap\n"); return; }
+    {
+        unsigned int cur = rd(slot);
+        g_next_rcv = (int (*)(unsigned int, void **, int))cur;
+        mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+        wr32(slot, (unsigned int)&rcv_chain);
+        Ls("rcv chain on\n");
+    }
+}
+
+static void full_install(void)
+{
+    unsigned int vptr, o0, o1, item0, page0, cat0, ch, cnt, root;
+    unsigned int p, r;
+    ensure_log();
+    Ls("m3_tab7d: enter\n");
+    g_vu2 = find_base("viewUnified2.so");
+    g_obj = find_base("libObj.so");
+    if (!g_vu2 || !g_obj) { Ls("no base\n"); return; }
+    parse_maps();
+    /* 真身直址（Thumb 位已含于符号值），不经槽调用 */
+    g_real_lbl = (void (*)(void *, unsigned))(g_obj + LIBOBJ_SETTEXT);
+    g_direct_lbl = (void (*)(void *, const char *))(g_obj + LIBOBJ_SETTEXT_DIRECT);
+    g_real_spr = (void (*)(void *, unsigned))(g_obj + LIBOBJ_SPR_SETSTR);
+    g_direct_spr = (void (*)(void *, const char *))(g_obj + LIBOBJ_SPR_DIRECT);
+
+    /* 配置与行状态 */
+    if (!m3_cfg_load(&g_cfg)) Ls("cfg default\n");
+    sel_from_cfg();
+    scan_sounds();
+    read_cur();
+    set_scan_text(g_nsnd, 0);
+    g_nopts[6] = g_nsnd + 1u;              /* 内置 1 + 实际音效数（不建空占位） */
+    if (g_nopts[6] > MAX_OPTS) g_nopts[6] = MAX_OPTS;
+
+    root = g_vu2 + ROOT_OFF;
+    ch = rd(root + 4u);
+    cnt = rd(root + 8u);
+    Lkh("root", root); Lkh("ch", ch); Lkv("cnt", cnt); Lnl();
+    if (!in_seg(ch, 6u * 4u) || (cnt != 6u && cnt != 7u)) { Ls("root bad\n"); return; }
+    if (!in_w(root, 40u)) { Ls("root readonly\n"); return; }
+
+    cat0 = rd(ch);
+    {
+        unsigned int cch = in_seg(cat0, 40u) ? rd(cat0 + 4u) : 0;
+        page0 = in_seg(cch, 4u) ? rd(cch) : 0;
+        unsigned int pch = in_seg(page0, 40u) ? rd(page0 + 4u) : 0;
+        item0 = in_seg(pch, 4u) ? rd(pch) : 0;
+    }
+    if (!in_seg(cat0, 40u) || !in_seg(page0, 40u) || !in_seg(item0, 40u)) { Ls("templates bad\n"); return; }
+
+    {
+        unsigned int ich = rd(item0 + 4u);
+        unsigned int icnt = rd(item0 + 8u);
+        if (!in_seg(ich, 8u) || icnt < 2u) { Ls("optcnt bad\n"); return; }
+        o0 = rd(ich); o1 = rd(ich + 4u);
+        if (!in_seg(o0, 40u) || !in_seg(o1, 40u)) { Ls("opt nodes bad\n"); return; }
+        vptr = rd(item0);
+    }
+
+    /* 10 行 */
+    for (r = 0; r < NROWS; r++) {
+        unsigned int opt_kind;
+        unsigned int proc = 0x7f01u;
+        switch (r) {
+        case 0: proc = 0x7f01u; opt_kind = 0; break;
+        case 1: proc = 0x7f02u; opt_kind = 0; break;
+        case 2: proc = 0x7f03u; opt_kind = 0; break;
+        case 3: proc = 0x7f0au; opt_kind = 0; break;
+        case 4: proc = 0x7f04u; opt_kind = 1; break;
+        case 5: proc = 0x7f05u; opt_kind = 2; break;
+        case 6: proc = 0x7f07u; opt_kind = 3; break;
+        case 7: proc = 0x7f06u; opt_kind = 4; break;
+        case 8: proc = 0x7f08u; opt_kind = 5; break;
+        default: proc = 0x7f09u; opt_kind = 4; break;
+        }
+        {
+            unsigned int n = copy_props(rd(item0 + 0x0cu), A_R_ITEM[r], A_P_ITEM[r],
+                                        ID_T_BASE + r, ID_G_BASE + r, proc);
+            if (!n) { Ls("item props bad r="); Ld2(r); Lnl(); return; }
+            N_ITEM[r][3] = (unsigned int)&A_P_ITEM[r][0];
+        }
+        build_row(vptr, r, o0, o1, opt_kind, proc);
+        A_PAGE_CH[r / PAGE1_ROWS][r % PAGE1_ROWS] = (unsigned int)&N_ITEM[r][0];
+    }
+
+    /* 两页 */
+    for (p = 0; p < 2u; p++) {
+        unsigned int nrows = (p == 0u) ? PAGE1_ROWS : (NROWS - PAGE1_ROWS);
+        unsigned int n = copy_props(rd(page0 + 0x0cu), A_R_PAGE[p], A_P_PAGE[p], ID_TAB, 0u, 0u);
+        if (!n) { Ls("page props bad\n"); return; }
+        patch_prop(A_P_PAGE[p], 0x0bu, p + 1u);      /* 页号 */
+        node_copy(N_PAGE[p], page0);
+        N_PAGE[p][1] = (unsigned int)&A_PAGE_CH[p][0];
+        N_PAGE[p][2] = nrows;
+        N_PAGE[p][3] = (unsigned int)&A_P_PAGE[p][0];
+        N_PAGE[p][4] = (unsigned int)&N_TAB[0];
+        N_PAGE[p][5] = 3u;
+        N_PAGE[p][6] = 1u; N_PAGE[p][7] = p + 1u; N_PAGE[p][8] = p + 1u; N_PAGE[p][9] = 1u;
+    }
+
+    /* 大类 */
+    node_copy(N_TAB, cat0);
+    A_TAB_CH[0] = (unsigned int)&N_PAGE[0][0];
+    A_TAB_CH[1] = (unsigned int)&N_PAGE[1][0];
+    N_TAB[1] = (unsigned int)&A_TAB_CH[0];
+    N_TAB[2] = 2u;
+    N_TAB[4] = root;
+    N_TAB[5] = 2u;
+    N_TAB[6] = 0u; N_TAB[7] = 7u; N_TAB[8] = 7u; N_TAB[9] = 1u;
+    {
+        unsigned int n = copy_props(rd(cat0 + 0x0cu), A_R_TAB, A_P_TAB, 0u, 0u, 0u);
+        if (!n) { Ls("tab props bad\n"); return; }
+        N_TAB[3] = (unsigned int)&A_P_TAB[0];
+    }
+
+    /* 钩子：文本 ×3（GEN_Label 双 GOT + TextSprite::setString）+ openMenuPopup（立即装） */
+    hook_slot(g_vu2 + TEXT_GOT, g_obj + LIBOBJ_SETTEXT, (void *)&settext_hook,
+              g_obj + OBJ_PLT_LO, g_obj + OBJ_PLT_HI, "text_vu2");
+    hook_slot(g_obj + LIBOBJ_TEXT_GOT, g_obj + LIBOBJ_SETTEXT, (void *)&settext_hook,
+              g_obj + OBJ_PLT_LO, g_obj + OBJ_PLT_HI, "text_obj");
+    hook_slot(g_obj + LIBOBJ_SPR_GOT, g_obj + LIBOBJ_SPR_SETSTR, (void *)&setstr_hook,
+              g_obj + OBJ_PLT_LO, g_obj + OBJ_PLT_HI, "text_sprite");
+    {
+        /* act3 真机验证路线：槽值身份校验后立即替换，真身直址调用（避开惰性绑定） */
+        unsigned int slot = g_vu2 + POPUP_GOT;
+        if (hook_slot(slot, g_vu2 + POPUP_REAL, (void *)&popup_hook,
+                      g_vu2 + VU2_PLT_LO, g_vu2 + VU2_PLT_HI, "openMenuPopup")) {
+            g_real_popup = (int (*)(void *, void *, unsigned int))(g_vu2 + POPUP_REAL);
+            g_popup_hooked = 1;
+        }
+    }
+    {
+        unsigned int s = g_vu2 + KEYB_GOT;
+        if (in_seg(s, 4u)) g_key_inh = (void (*)(int, int))rd(s);
+    }
+    apply_ev();
+    mgr_install();   /* 自定义 proc 的取/存/执行托管（A7R3 正解） */
+
+    for (unsigned int i = 0; i < 6u; i++) A_ROOT_CH[i] = rd(ch + i * 4u);
+    A_ROOT_CH[6] = (unsigned int)&N_TAB[0];
+    wr32(root + 4u, (unsigned int)&A_ROOT_CH[0]);
+    wr32(root + 8u, 7u);
+    Ls("mounted tab7d (2 pages / 10 rows)\nctor done\n");
+}
+
+__attribute__((constructor)) static void ctor(void)
+{
+    ensure_log();
+    Ls("m3_treemgr: enter\n");
+    full_install();
+    install_rcv_chain();
+    cfg_sync();
+    Ls("treemgr ready\n");
+}

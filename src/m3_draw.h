@@ -1,0 +1,230 @@
+/* m3_draw.h - A7M3 纯 RAM 插件用 RGBA4444 绘制基元（全部 static，无 libc 依赖）
+ *
+ * 移植来源：a7r3-ram-extension-menu/src/core/a7r3_draw.c|.h（MIT，纯算法，无地址依赖）
+ * 像素格式与 A7M3 实测一致：RGBA4444，uint16_t，R[15:12] G[11:8] B[7:4] A[3:0]，
+ * alpha=0xF 为不透明（docs/25 第六节：0x23E00000/0x23E96000 帧缓冲 A/B 640x480 线性）。
+ *
+ * 用法：在插件 .c 里 #include "m3_draw.h"，所有函数为 static，未使用不占体积。
+ */
+#ifndef M3_DRAW_H
+#define M3_DRAW_H
+
+#define M3_FB_W       640u
+#define M3_FB_H       480u
+#define M3_FB_PIXELS  (M3_FB_W * M3_FB_H)
+#define M3_FB_BYTES   (M3_FB_PIXELS * 2u)
+
+/* 真机实测显示缓冲（docs/25 §六 / §209）：必须经 /dev/stream 映射才有显示效果 */
+#define M3_PA_FLIP_A  0x23E00000u
+#define M3_PA_FLIP_B  0x23E96000u
+
+#define M3_RGBA4444(r4, g4, b4, a4) \
+    ((unsigned short)(((((unsigned)(r4) & 0xfu) << 12) | \
+                       (((unsigned)(g4) & 0xfu) << 8)  | \
+                       (((unsigned)(b4) & 0xfu) << 4)  | \
+                       (((unsigned)(a4) & 0xfu)))))
+
+#define M3_RGB888(r8, g8, b8) \
+    M3_RGBA4444(((unsigned)(r8) >> 4), ((unsigned)(g8) >> 4), ((unsigned)(b8) >> 4), 0xfu)
+
+/* 画布 = 线性 640x480 RGBA4444（unsigned short*）。所有函数带边界裁剪。 */
+
+static void m3_draw_fill_rect(unsigned short *cv, int x, int y, int w, int h,
+                              unsigned short color)
+{
+    int px, py;
+    int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
+    if (!cv) return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int)M3_FB_W) x1 = (int)M3_FB_W;
+    if (y1 > (int)M3_FB_H) y1 = (int)M3_FB_H;
+    for (py = y0; py < y1; py++) {
+        unsigned short *row = cv + (unsigned)py * M3_FB_W + (unsigned)x0;
+        for (px = x0; px < x1; px++)
+            row[px - x0] = color;
+    }
+}
+
+static void m3_draw_stroke_rect(unsigned short *cv, int x, int y, int w, int h,
+                                int thickness, unsigned short color)
+{
+    if (!cv || w <= 0 || h <= 0 || thickness <= 0) return;
+    m3_draw_fill_rect(cv, x, y, w, thickness, color);
+    m3_draw_fill_rect(cv, x, y + h - thickness, w, thickness, color);
+    m3_draw_fill_rect(cv, x, y, thickness, h, color);
+    m3_draw_fill_rect(cv, x + w - thickness, y, thickness, h, color);
+}
+
+/* Bresenham 直线（用于水平仪气泡线/刻度） */
+static void m3_draw_line(unsigned short *cv, int x0, int y0, int x1, int y1,
+                         int thickness, unsigned short color)
+{
+    int dx = x1 - x0, dy = y1 - y0;
+    int sx = 1, sy = 1, err, e2, t;
+    if (!cv) return;
+    if (dx < 0) { dx = -dx; sx = -1; }
+    if (dy < 0) { dy = -dy; sy = -1; }
+    err = dx - dy;
+    if (thickness <= 1) {
+        for (;;) {
+            if (x0 >= 0 && x0 < (int)M3_FB_W && y0 >= 0 && y0 < (int)M3_FB_H)
+                cv[(unsigned)y0 * M3_FB_W + (unsigned)x0] = color;
+            if (x0 == x1 && y0 == y1) break;
+            e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x0 += sx; }
+            if (e2 < dx)  { err += dx; y0 += sy; }
+        }
+    } else {
+        t = thickness / 2;
+        for (;;) {
+            m3_draw_fill_rect(cv, x0 - t, y0 - t, thickness, thickness, color);
+            if (x0 == x1 && y0 == y1) break;
+            e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x0 += sx; }
+            if (e2 < dx)  { err += dx; y0 += sy; }
+        }
+    }
+}
+
+/* 区域减淡（压暗背景后再画 HUD，提升可读性） */
+static void m3_draw_dim_rect(unsigned short *cv, int x, int y, int w, int h)
+{
+    int px, py;
+    int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
+    if (!cv) return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int)M3_FB_W) x1 = (int)M3_FB_W;
+    if (y1 > (int)M3_FB_H) y1 = (int)M3_FB_H;
+    for (py = y0; py < y1; py++) {
+        unsigned short *row = cv + (unsigned)py * M3_FB_W + (unsigned)x0;
+        for (px = x0; px < x1; px++)
+            row[px - x0] = (unsigned short)(((row[px - x0] >> 1) & 0x7777u) | 0x000fu);
+    }
+}
+
+/* RGBA4444 精灵 blit（含 4bit alpha 混合） */
+static void m3_draw_blit_sprite(unsigned short *cv, int dx, int dy, int w, int h,
+                                const unsigned short *rgba4444)
+{
+    int x, y;
+    if (!cv || !rgba4444 || w <= 0 || h <= 0) return;
+    for (y = 0; y < h; y++) {
+        int cy = dy + y;
+        if (cy < 0 || cy >= (int)M3_FB_H) continue;
+        for (x = 0; x < w; x++) {
+            int cx = dx + x;
+            unsigned short sp;
+            unsigned a;
+            if (cx < 0 || cx >= (int)M3_FB_W) continue;
+            sp = rgba4444[y * w + x];
+            a = sp & 0xfu;
+            if (a == 0u) continue;
+            if (a == 0xfu) {
+                cv[(unsigned)cy * M3_FB_W + (unsigned)cx] = sp;
+            } else {
+                unsigned short bg = cv[(unsigned)cy * M3_FB_W + (unsigned)cx];
+                unsigned inv = 15u - a;
+                unsigned r = (((sp >> 12) & 0xfu) * a + ((bg >> 12) & 0xfu) * inv + 7u) / 15u;
+                unsigned g = (((sp >> 8) & 0xfu) * a + ((bg >> 8) & 0xfu) * inv + 7u) / 15u;
+                unsigned b = (((sp >> 4) & 0xfu) * a + ((bg >> 4) & 0xfu) * inv + 7u) / 15u;
+                cv[(unsigned)cy * M3_FB_W + (unsigned)cx] = M3_RGBA4444(r, g, b, 0xfu);
+            }
+        }
+    }
+}
+
+/* 4bit alpha 蒙版上色（alpha4: 每像素 0..15） */
+static void m3_draw_alpha4(unsigned short *cv, int dx, int dy, int w, int h,
+                           const unsigned char *alpha4, unsigned short fg)
+{
+    unsigned fr = (fg >> 12) & 0xfu;
+    unsigned fgc = (fg >> 8) & 0xfu;
+    unsigned fbl = (fg >> 4) & 0xfu;
+    int x, y;
+    if (!cv || !alpha4 || w <= 0 || h <= 0) return;
+    for (y = 0; y < h; y++) {
+        int cy = dy + y;
+        if (cy < 0 || cy >= (int)M3_FB_H) continue;
+        for (x = 0; x < w; x++) {
+            int cx = dx + x;
+            unsigned a;
+            if (cx < 0 || cx >= (int)M3_FB_W) continue;
+            a = alpha4[y * w + x] & 0xfu;
+            if (a == 0u) continue;
+            if (a == 0xfu) {
+                cv[(unsigned)cy * M3_FB_W + (unsigned)cx] = (unsigned short)(fg | 0x000fu);
+            } else {
+                unsigned short bg = cv[(unsigned)cy * M3_FB_W + (unsigned)cx];
+                unsigned inv = 15u - a;
+                unsigned r = (fr * a + ((bg >> 12) & 0xfu) * inv + 7u) / 15u;
+                unsigned g = (fgc * a + ((bg >> 8) & 0xfu) * inv + 7u) / 15u;
+                unsigned b = (fbl * a + ((bg >> 4) & 0xfu) * inv + 7u) / 15u;
+                cv[(unsigned)cy * M3_FB_W + (unsigned)cx] = M3_RGBA4444(r, g, b, 0xfu);
+            }
+        }
+    }
+}
+
+/* 5x7 列优先 ASCII 点阵（0x20..0x7E），来源同 a7r3_draw.c */
+static const unsigned char m3_font5x7[95][5] = {
+    {0x00,0x00,0x00,0x00,0x00}, {0x00,0x00,0x5f,0x00,0x00}, {0x00,0x07,0x00,0x07,0x00},
+    {0x14,0x7f,0x14,0x7f,0x14}, {0x24,0x2a,0x7f,0x2a,0x12}, {0x23,0x13,0x08,0x64,0x62},
+    {0x36,0x49,0x55,0x22,0x50}, {0x00,0x05,0x03,0x00,0x00}, {0x00,0x1c,0x22,0x41,0x00},
+    {0x00,0x41,0x22,0x1c,0x00}, {0x14,0x08,0x3e,0x08,0x14}, {0x08,0x08,0x3e,0x08,0x08},
+    {0x00,0x50,0x30,0x00,0x00}, {0x08,0x08,0x08,0x08,0x08}, {0x00,0x60,0x60,0x00,0x00},
+    {0x20,0x10,0x08,0x04,0x02}, {0x3e,0x51,0x49,0x45,0x3e}, {0x00,0x42,0x7f,0x40,0x00},
+    {0x42,0x61,0x51,0x49,0x46}, {0x21,0x41,0x45,0x4b,0x31}, {0x18,0x14,0x12,0x7f,0x10},
+    {0x27,0x45,0x45,0x45,0x39}, {0x3c,0x4a,0x49,0x49,0x30}, {0x01,0x71,0x09,0x05,0x03},
+    {0x36,0x49,0x49,0x49,0x36}, {0x06,0x49,0x49,0x29,0x1e}, {0x00,0x36,0x36,0x00,0x00},
+    {0x00,0x56,0x36,0x00,0x00}, {0x08,0x14,0x22,0x41,0x00}, {0x14,0x14,0x14,0x14,0x14},
+    {0x00,0x41,0x22,0x14,0x08}, {0x02,0x01,0x51,0x09,0x06}, {0x32,0x49,0x79,0x41,0x3e},
+    {0x7e,0x11,0x11,0x11,0x7e}, {0x7f,0x49,0x49,0x49,0x36}, {0x3e,0x41,0x41,0x41,0x22},
+    {0x7f,0x41,0x41,0x22,0x1c}, {0x7f,0x49,0x49,0x49,0x41}, {0x7f,0x09,0x09,0x09,0x01},
+    {0x3e,0x41,0x49,0x49,0x7a}, {0x7f,0x08,0x08,0x08,0x7f}, {0x00,0x41,0x7f,0x41,0x00},
+    {0x20,0x40,0x41,0x3f,0x01}, {0x7f,0x08,0x14,0x22,0x41}, {0x7f,0x40,0x40,0x40,0x40},
+    {0x7f,0x02,0x0c,0x02,0x7f}, {0x7f,0x04,0x08,0x10,0x7f}, {0x3e,0x41,0x41,0x41,0x3e},
+    {0x7f,0x09,0x09,0x09,0x06}, {0x3e,0x41,0x51,0x21,0x5e}, {0x7f,0x09,0x19,0x29,0x46},
+    {0x46,0x49,0x49,0x49,0x31}, {0x01,0x01,0x7f,0x01,0x01}, {0x3f,0x40,0x40,0x40,0x3f},
+    {0x3f,0x40,0x38,0x40,0x3f}, {0x3f,0x40,0x38,0x40,0x3f}, {0x63,0x14,0x08,0x14,0x63},
+    {0x07,0x08,0x70,0x08,0x07}, {0x61,0x51,0x49,0x45,0x43}, {0x00,0x7f,0x41,0x41,0x00},
+    {0x02,0x04,0x08,0x10,0x20}, {0x00,0x41,0x41,0x7f,0x00}, {0x04,0x02,0x01,0x02,0x04},
+    {0x40,0x40,0x40,0x40,0x40}, {0x00,0x01,0x02,0x04,0x00}, {0x20,0x54,0x54,0x54,0x78},
+    {0x7f,0x48,0x44,0x44,0x38}, {0x38,0x44,0x44,0x44,0x20}, {0x38,0x44,0x44,0x48,0x7f},
+    {0x38,0x54,0x54,0x54,0x18}, {0x08,0x7e,0x09,0x01,0x02}, {0x0c,0x52,0x52,0x52,0x3e},
+    {0x7f,0x08,0x04,0x04,0x78}, {0x00,0x44,0x7d,0x40,0x00}, {0x20,0x40,0x44,0x3d,0x00},
+    {0x7f,0x10,0x28,0x44,0x00}, {0x00,0x41,0x7f,0x40,0x00}, {0x7c,0x04,0x18,0x04,0x78},
+    {0x7c,0x08,0x04,0x04,0x78}, {0x38,0x44,0x44,0x44,0x38}, {0x7c,0x14,0x14,0x14,0x08},
+    {0x08,0x14,0x14,0x18,0x7c}, {0x7c,0x08,0x04,0x04,0x08}, {0x48,0x54,0x54,0x54,0x20},
+    {0x04,0x3f,0x44,0x40,0x20}, {0x3c,0x40,0x40,0x20,0x7c}, {0x1c,0x20,0x40,0x20,0x1c},
+    {0x3c,0x40,0x30,0x40,0x3c}, {0x44,0x28,0x10,0x28,0x44}, {0x0c,0x50,0x50,0x50,0x3c},
+    {0x44,0x64,0x54,0x4c,0x44}, {0x00,0x08,0x36,0x41,0x00}, {0x00,0x00,0x7f,0x00,0x00},
+    {0x00,0x41,0x36,0x08,0x00}, {0x10,0x08,0x08,0x10,0x08},
+};
+
+static void m3_draw_text_ascii(unsigned short *cv, int x, int y, const char *s,
+                               unsigned short color, int scale)
+{
+    int cx = x;
+    int col, row;
+    if (!cv || !s) return;
+    if (scale < 1) scale = 1;
+    while (*s) {
+        unsigned ch = (unsigned char)*s++;
+        const unsigned char *g;
+        if (ch < 0x20u || ch > 0x7eu) ch = '?';
+        g = m3_font5x7[ch - 0x20u];
+        for (col = 0; col < 5; col++) {
+            unsigned char bits = g[col];
+            for (row = 0; row < 7; row++) {
+                if (bits & (1u << row))
+                    m3_draw_fill_rect(cv, cx + col * scale, y + row * scale,
+                                      scale, scale, color);
+            }
+        }
+        cx += 6 * scale;
+    }
+}
+
+#endif /* M3_DRAW_H */

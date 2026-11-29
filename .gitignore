@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+
+# 设备专属数据（每台相机不同，勿上传；导入工具会自动重新导出）
+tools/originals.bin
+
+# 运行时产物
+*.log
+out_plugin.txt

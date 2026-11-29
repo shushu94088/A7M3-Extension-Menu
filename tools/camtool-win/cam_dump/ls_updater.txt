@@ -1,0 +1,2 @@
+-rwx-w--w-    1 0        0                0 Jan  1  2011 comp
+--wx--x--x    1 0        0                2 Jan  1  2011 dat4

@@ -1,0 +1,23 @@
+/tmp/jiritsu/run.sh: line 4: tail: not found
+im=/proc/163
+P=163
+pid: 0x000000a3 
+plugin: /tmp_bt/plugin_v8915650.so
+maps bytes: 49160
+libc_base: 0x042c0000 
+libdl_base: 0x04062000 
+attach: 0x00000000 
+attached status: 0x0000137f 
+saved pc: 0x0435b17c sp: 0x5edc9bfc 
+sys entry status: 0x0000057f 
+sys exit status: 0x0000057f 
+mmap ret: 0x13e66000 
+stub stop status: 0x0000057f 
+dlopen handle: 0x002afc68 
+pc now: 0x13e66018 
+detach: 0x00000000 
+RESULT: dlopen OK
+DONE
+injector_rc=0
+== addon.log ==
+== done ==

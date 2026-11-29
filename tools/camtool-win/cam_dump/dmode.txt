@@ -1,0 +1,1 @@
+cat: /setting/mode/dmode: No such file or directory

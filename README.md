@@ -1,0 +1,155 @@
+﻿<div align="center">
+
+# A7M3-Extension-Menu
+
+**索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 12 项功能 + 自定义 LUT**
+
+<p>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
+  <a href="#-安全红线"><img src="https://img.shields.io/badge/安全性-零Flash零.text-brightgreen?style=flat-square" height="20" alt="Safe"></a>
+  <img src="https://img.shields.io/badge/平台-Sony%20A7M3%204.04-black?style=flat-square" height="20" alt="Platform">
+  <a href="../../stargazers"><img src="https://img.shields.io/github/stars/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Stars"></a>
+  <a href="../../issues"><img src="https://img.shields.io/github/issues/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Issues"></a>
+</p>
+
+[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [🙏 致谢](#-致谢)
+
+</div>
+
+---
+
+## ✨ 核心亮点
+
+> [!NOTE]
+> 本项目为 Sony A7M3（ILCE-7M3）4.04 的**原厂菜单嫁接方案**：拓展菜单由**原厂 GPU 与系统字库**渲染，与原生菜单体验一致。所有功能**纯 RAM 注入**运行中的 `im.elf`：**零 Flash 写入、零 `.text` 补丁、断电重启 100% 恢复原厂**。
+
+- **原生第 7 大类拓展菜单**：MENU 顶栏新增「拓展菜单」，2 页共 **12 项**，图标排版/分隔线与原生一致。目录：`src/m3_tab7d.c`
+- **自定义 LUT 导入**：`.cube` 文件拖入即导入，机内**预览 + 拍摄（AdobeRGB/sRGB）三张色彩表**事务式生效，一键恢复原厂。目录：`tools/gen_lut_m3.py` + `src/m3_lut.c`
+- **自定义快门声**：4 模式（关闭/机械/电子/均启用）× 3 档音量，支持 SD 卡 `.wav` **机内自动编码**与 `.adf`，菜单试听/刷新列表。目录：`src/m3_sfx13.c`
+- **水平仪 + 直方图同显**：电子水平仪 DISP 模式叠加实时直方图（原生记录替换方案）。目录：`src/m3_dualhud.c`
+- **相册对焦红框**：回放照片叠加对焦位置标注（解析 EXIF MakerNote 0x2027），退出逐像素精确还原。目录：`src/m3_pbfocus.c`
+- **菜单触摸控制 / EV 波轮屏蔽**：触摸翻页与弹窗选择；曝光补偿拨盘输入固定为 0 防误触
+- **一键注入 + 一键导入**：`一键注入.bat`（7 插件，USB 自愈）与 `导入自定义LUT.bat`（.cube 拖入即用），任意 Windows 电脑可复刻
+
+---
+
+## 🚀 快速上手
+
+### 1. 硬件 / 固件要求
+- **机型**：Sony **ILCE-7M3（A7M3）**，固件 **4.04**（其他固件版本未适配，请勿使用）
+- **电脑**：Windows 10/11 + Python 3.8+（安装时勾选 *Add to PATH*）
+- **连接**：原装 USB 线；相机菜单 *设置 → USB 连接 → MTP*
+
+### 2. 安装 USB 驱动（一次性）
+1. 运行 `tools\camtool-win\zadig-2.9.exe` → *Options → List All Devices*
+2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb0** → *Install*
+3. 进入服务模式后设备会再次出现（`054C:0336`），同样安装 **libusb0**
+
+### 3. 一键注入
+```bat
+pip install pyusb
+双击 一键注入.bat
+```
+- 自动上传快门音/双显载荷 → 依次注入 7 个 RAM 插件 → `ALL DONE`
+- 完成后 MENU 出现第 7 大类「拓展菜单」（2 页 12 项）
+- 每个步骤自带 **USB 自愈**（断连自动复位重试）与 **Python 自动探测**
+
+### 4. 导入自定义 LUT
+把 `.cube` 文件**拖到 `导入自定义LUT.bat` 上**——自动完成基线导出 → 转换 → 上传 → 应用。
+看效果：切一次「创意风格」（切到别的值再切回）即可刷新取景（原厂缓存机制）。
+
+> [!TIP]
+> 自定义 LUT 需注意：`.cube` 为 3D LUT（`LUT_3D_SIZE` 17/33/65 均支持）；颜色为**近似实验效果**（机内为 Y/CbCr 非线性编码，转换走假设显示模型）。「恢复原厂色彩」随时一键还原。
+
+---
+
+## 🎛️ 功能一览
+
+| # | 功能 | 菜单操作 | 说明 |
+|:-:|:--|:--|:--|
+| 1 | **屏蔽曝光补偿波轮** | 开/关 | 曝光补偿拨盘输入固定为 0，防误触 |
+| 2 | **水平仪+直方图同显** | 开/关 | 电子水平仪 DISP 下同步显示实时直方图 |
+| 3 | **相册显示焦点位置** | 开/关 | 回放照片叠加对焦红框；放大/菜单期间自动隐藏 |
+| 4 | **菜单触摸控制** | 开/关 | 触摸翻页 / 弹窗 / 选择 |
+| 5 | **自定义快门音效** | 4 模式 | 关闭 / 机械快门 / 电子快门 / 均启用（含连拍去重） |
+| 6 | **快门音效音量** | 3 档 | 低 / 中 / 高（热更新，无需重启） |
+| 7 | **选择快门音效** | 列表 | 内置测试音 + 目录音效（.wav 机内编码 / .adf） |
+| 8 | **试听当前快门音效** | 执行 | 立即试听 |
+| 9 | **刷新SD卡音效列表** | 执行 | 重扫音效目录并显示结果 |
+| 10 | **恢复全部默认设置** | 执行 | 全部开关与音效恢复默认 |
+| 11 | **自定义 LUT** | 列表 | 选择机内色彩表（关闭 / 导入的 .cube） |
+| 12 | **恢复原厂色彩** | 执行 | 写回原厂三张色彩表 |
+
+---
+
+## 🎨 自定义 LUT
+
+1. **导出原厂基线**：注入后插件自动导出 `originals.bin`（`/tmp/jiritsu/luts/`），`导入自定义LUT.bat` 会自动取回
+2. **转换**：`python tools\gen_lut_m3.py --originals originals.bin --cube 你的LUT.cube --out 我的表.bin`
+   （可选 `--strength 0.5` 半强度 / `--max-delta 20,28,28` 加大效果）
+3. **导入**：拖 `.cube` 到 `导入自定义LUT.bat`，或手动上传 `.bin` 到 `/tmp/jiritsu/luts/` 后菜单选择
+
+> [!IMPORTANT]
+> LUT 写入为**事务式**：前像检查 → 写入 → 全量读回比对 → 失败自动回滚原厂表；未知前像拒绝覆盖（fail-closed）。色彩表走原厂 Backup RAM 接口，**不写 Flash**；「恢复原厂色彩」随时可达。
+
+---
+
+## 🛠️ 编译说明
+
+### 1. 依赖
+- Linux / WSL + `gcc-arm-linux-gnueabihf`（`sudo apt install gcc-arm-linux-gnueabihf`）
+- 预编译 `.so` 已随包发布，普通用户**无需编译**
+
+### 2. 构建
+```bash
+cd ram_ext_m3
+sh build_release_v3.sh     # 全量构建 6 插件 + ELF 冒烟（DYN/无 TEXTREL/无异常 UND）
+```
+
+### 3. 目录结构
+<details>
+<summary><b>展开</b></summary>
+
+```text
+A7M3-Extension-Menu/
+├─ 一键注入.bat              # 7 插件一键注入（USB 自愈 + Python 自动探测）
+├─ 导入自定义LUT.bat          # .cube 拖入即导入
+├─ plugins/                  # 预编译插件 + 双显载荷 + 自定义快门音
+├─ tools/
+│  ├─ gen_lut_m3.py          # .cube → 机内 5×9×9 三平面表转换器（含自检）
+│  ├─ lut_import.py          # LUT 一键导入引擎
+│  ├─ codec_tables.bin       # 坐标编解码表
+│  └─ camtool-win/           # USB/注入运行时（jiritsu + zadig + injector）
+├─ scripts/                  # 注入/上传/日志脚本
+├─ src/                      # 全部插件源码（freestanding C）
+├─ build_*.sh                # 各插件构建脚本
+└─ docs/                     # 验收报告 + LUT 机制文档
+```
+
+</details>
+
+---
+
+## ⚠️ 风险与兼容性
+
+> [!CAUTION]
+> - 仅支持 **Sony A7M3（ILCE-7M3）4.04**，其他机型/固件请勿使用
+> - 插件为**纯 RAM 注入**：相机重启即消失，需要重新注入；断电重启即恢复原厂
+> - 请使用原装 USB 线与稳定供电；注入过程中勿拔线（有自动重试保护，但仍建议保持连接）
+> - 自定义快门声建议在「静音快门」模式下使用；「机械快门启用」档受机械/电子判定限制
+> - 本项目仅供学习研究，使用风险自负
+
+---
+
+## 🙏 致谢
+
+| 项目 | 许可 | 说明 |
+|:--|:--|:--|
+| [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) | `MIT` | Sony USB MSC/Sensor 协议与驱动（`third_party/pmca`） |
+| [lvgl/lvgl](https://github.com/lvgl/lvgl) | `MIT` | 嵌入式 GUI 参考 |
+
+---
+
+<div align="center">
+本项目以 <a href="LICENSE">GNU GPLv3</a> 发布 · 仅供学习研究 · 使用风险自负
+</div>
