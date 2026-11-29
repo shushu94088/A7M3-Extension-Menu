@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # A7M3-Extension-Menu
 
@@ -12,7 +12,7 @@
   <a href="../../issues"><img src="https://img.shields.io/github/issues/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Issues"></a>
 </p>
 
-[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [🙏 致谢](#-致谢)
+[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [💰 请我喝杯奶茶](#-请我喝杯奶茶) · [🙏 致谢](#-致谢)
 
 </div>
 
@@ -138,6 +138,16 @@ A7M3-Extension-Menu/
 > - 请使用原装 USB 线与稳定供电；注入过程中勿拔线（有自动重试保护，但仍建议保持连接）
 > - 自定义快门声建议在「静音快门」模式下使用；「机械快门启用」档受机械/电子判定限制
 > - 本项目仅供学习研究，使用风险自负
+
+---
+
+## 💰 请我喝杯奶茶
+
+如果这个项目对你有帮助，欢迎请我喝杯奶茶～ 你的支持是持续更新的动力！
+
+| 微信赞赏 | 支付宝 |
+|:--:|:--:|
+| <img src="docs/assets/sponsor-wechat.jpg" width="220" alt="微信赞赏码"> | <img src="docs/assets/sponsor-alipay.jpg" width="220" alt="支付宝收款码"> |
 
 ---
 
