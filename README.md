@@ -38,7 +38,7 @@
 ### 1. 硬件 / 固件要求
 - **机型**：Sony **ILCE-7M3（A7M3）**，固件 **4.04**（其他固件版本未适配，请勿使用）
 - **电脑**：Windows 10/11 + Python 3.8+（安装时勾选 *Add to PATH*）
-- **连接**：原装 USB 线；相机菜单 *设置 → USB 连接 → MTP*
+- **连接**：原装 USB 线；相机菜单 *设置 → USB 连接 → **海量存储器（Mass Storage）***
 
 ### 2. 安装 USB 驱动（一次性）
 1. 运行 `tools\camtool-win\zadig-2.9.exe` → *Options → List All Devices*
