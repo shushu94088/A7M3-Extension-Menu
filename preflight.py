@@ -202,7 +202,14 @@ def check_usb_and_model():
         devs = list(usb.core.find(find_all=True, idVendor=SONY_VID, backend=be))
     except Exception as e:
         devs = []
-        report(1, 'USB', False, ['USB 枚举异常: %s' % type(e).__name__])
+        report(1, 'USB', False, [
+            'USB 枚举异常: %s' % type(e).__name__,
+            '修复方法：',
+            '  1. 运行 tools\\camtool-win\\zadig-2.9.exe',
+            '  2. Options → List All Devices',
+            '  3. 选 Sony 设备 → Driver 选 libusb-win32 → Install',
+            '  4. 重新运行 一键注入.bat',
+        ])
         report(2, 'model', False, ['USB 枚举异常，机型校验跳过'])
         return
     if not devs:
