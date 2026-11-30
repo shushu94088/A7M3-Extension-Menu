@@ -17,6 +17,7 @@
  */
 #include "m3_sys.h"
 #include "m3_log.h"
+#include "m3_gate.h"  /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 
 #define PAS_VT_BASE   0x8d5498u   /* PAS_MenuListTab vtable（vu2 相对） */
 #define PAS_SLOT_1AC  0x1acu
@@ -199,6 +200,8 @@ __attribute__((constructor)) static void ctor(void)
     unsigned int slot, cur, want;
     ensure_log();
     Ls("m3_tabicon: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
     g_vu2 = find_base("viewUnified2.so");
     g_obj = find_base("libObj.so");
     if (!g_vu2 || !g_obj) { Ls("no base\n"); return; }

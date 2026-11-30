@@ -27,6 +27,7 @@
 #include "m3_sys.h"
 #include "m3_log.h"
 #include "m3_cfg.h"
+#include "m3_gate.h"  /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 
 /* ---- A7M3 4.04 常量（docs/35 §6） ---- */
 #define LIBOBJ_GET_RESID_GOT   0x0126b058u
@@ -368,6 +369,8 @@ __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
     Ls("m3_dualhud: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
     g_obj = find_base("libObj.so");
     g_vu2 = find_base("viewUnified2.so");
     if (!g_obj || !g_vu2) { Ls("no base\n"); return; }

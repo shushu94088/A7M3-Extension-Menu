@@ -42,6 +42,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "m3_cfg.h"   /* 仅用 m3_cfg_load；m3_cfg_save 不用（本插件只读配置） */
 #include "m3_draw.h"  /* 用 M3_RGBA4444/M3_FB_W/M3_FB_H；绘制走像素台账 */
+#include "m3_gate.h"  /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 #pragma GCC diagnostic pop
 
 #define LOG_PATH      "/tmp/jiritsu/tab7pb.txt"
@@ -441,6 +442,142 @@ static int parse_sony_focus_exif(const u8 *buf, unsigned len,
         return 5;
     }
     return 4;
+}
+
+/* ---------------- Sony MakerNote 0x9050 快门计数（Tag9050b / ILCE-7M3） ----------------
+ * 数据源：照片 EXIF MakerNote tag 0x9050（CameraInfo）载荷经字节代换加密：
+ *   密文 c = (b*b*b) % 249，249..255 原样（exiftool Sony.pm Decipher 公式逆向）。
+ * 解密后（LittleEndian）：
+ *   0x3a ShutterCount  int32u & 0xffffff = 总曝光次数（exiftool Tag9050b）
+ *   0x52 ShutterCount2 int32u（ILCE-7M3 专用，交叉验证）
+ * 提取成功写缓存 /tmp/jiritsu/m3shutter.txt（8B：'S','H','T','C' + u32 LE），
+ * 由 m3_tab7d「快门次数」菜单行读取显示。fail-closed：任何一步失败都不写缓存。
+ */
+#define SHUTTER_CACHE_PATH "/tmp/jiritsu/m3shutter.txt"
+static unsigned char g_dec[256];
+static int g_dec_ready = 0;
+static volatile unsigned g_shut_cnt = 0;
+
+static void dec_init(void)
+{
+    unsigned b;
+    if (g_dec_ready) return;
+    for (b = 0; b < 256u; b++) g_dec[b] = (unsigned char)b;
+    for (b = 0; b < 249u; b++) {
+        unsigned c = (b * b * b) % 249u;   /* 立方映射是 Z/249 上的置换 */
+        g_dec[c] = (unsigned char)b;
+    }
+    g_dec_ready = 1;
+}
+
+static void write_shutter_cache(unsigned int cnt)
+{
+    char b[8];
+    b[0] = 'S'; b[1] = 'H'; b[2] = 'T'; b[3] = 'C';
+    b[4] = (char)(cnt & 0xffu);
+    b[5] = (char)((cnt >> 8) & 0xffu);
+    b[6] = (char)((cnt >> 16) & 0xffu);
+    b[7] = (char)((cnt >> 24) & 0xffu);
+    int fd = m3_open(SHUTTER_CACHE_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
+    if (fd >= 0) { m3_write(fd, b, 8); m3_close(fd); }
+}
+
+/* 返回 1=成功（*out_cnt 有效）；解析任何一步失败返回 0（fail-closed） */
+static int parse_sony_count_exif(const u8 *buf, unsigned len,
+                                 unsigned *out_cnt, unsigned *out_cnt2)
+{
+    int be = 0;
+    unsigned tiff_off, ifd0_rel, n0, i;
+    unsigned exif_ifd_rel = 0u, mn_rel = 0u, mn_len = 0u;
+    unsigned mn_abs, mn_ifd, mn_cnt, tiff_avail;
+
+    if (!buf || len < 16u) return 0;
+    tiff_off = find_tiff_header(buf, len, &be);
+    if (tiff_off == ~0u || !range_ok(tiff_off, 8u, len)) return 0;
+    tiff_avail = len - tiff_off;
+    ifd0_rel = rd32(buf + tiff_off + 4u, be);
+    if (!range_ok(ifd0_rel, 2u, tiff_avail)) return 0;
+    n0 = rd16(buf + tiff_off + ifd0_rel, be);
+    if (n0 > 64u) n0 = 64u;
+    for (i = 0; i < n0; i++) {
+        unsigned eoff = ifd0_rel + 2u + i * 12u;
+        if (!range_ok(eoff, 12u, tiff_avail)) break;
+        if (rd16(buf + tiff_off + eoff, be) == 0x8769u) {
+            exif_ifd_rel = rd32(buf + tiff_off + eoff + 8u, be);
+            break;
+        }
+    }
+    if (exif_ifd_rel == 0u || !range_ok(exif_ifd_rel, 2u, tiff_avail)) return 0;
+    n0 = rd16(buf + tiff_off + exif_ifd_rel, be);
+    if (n0 > 128u) n0 = 128u;
+    for (i = 0; i < n0; i++) {
+        unsigned eoff = exif_ifd_rel + 2u + i * 12u;
+        if (!range_ok(eoff, 12u, tiff_avail)) break;
+        if (rd16(buf + tiff_off + eoff, be) == 0x927cu) {
+            mn_len = rd32(buf + tiff_off + eoff + 4u, be);
+            mn_rel = rd32(buf + tiff_off + eoff + 8u, be);
+            break;
+        }
+    }
+    if (mn_rel == 0u || !range_ok(mn_rel, 14u, tiff_avail)) return 0;
+    mn_abs = tiff_off + mn_rel;
+    if (mn_len < 16u || !range_ok(mn_abs, mn_len, len))
+        mn_len = len - mn_abs;
+    if (mn_len >= 14u &&
+        buf[mn_abs + 0u] == 'S' && buf[mn_abs + 1u] == 'O' &&
+        buf[mn_abs + 2u] == 'N' && buf[mn_abs + 3u] == 'Y')
+        mn_ifd = mn_abs + 12u;
+    else
+        mn_ifd = mn_abs;
+    if (!range_ok(mn_ifd, 2u, len)) return 0;
+    mn_cnt = rd16(buf + mn_ifd, be);
+    if (mn_cnt == 0u || mn_cnt > 256u) {
+        if (range_ok(mn_abs, 14u, len)) {
+            mn_ifd = mn_abs + 12u;
+            mn_cnt = rd16(buf + mn_ifd, be);
+        }
+    }
+    if (mn_cnt == 0u || mn_cnt > 256u) return 0;
+
+    dec_init();
+    for (i = 0; i < mn_cnt; i++) {
+        unsigned eoff = mn_ifd + 2u + i * 12u;
+        unsigned tag, typ, cnt, val_rel, voff, esz, need;
+        if (!range_ok(eoff, 12u, len)) break;
+        tag = rd16(buf + eoff, be);
+        if (tag != 0x9050u) continue;
+        typ = rd16(buf + eoff + 2u, be);
+        cnt = rd32(buf + eoff + 4u, be);
+        val_rel = rd32(buf + eoff + 8u, be);
+        esz = (typ == 3u) ? 2u : (typ == 4u) ? 4u : 1u;   /* 0x9050 通常 undef(7) */
+        need = cnt * esz;
+        if (need < 0x60u || need > 2048u) return 0;
+        if (range_ok(val_rel, need, tiff_avail))
+            voff = tiff_off + val_rel;
+        else if (range_ok(val_rel, need, len - mn_abs))
+            voff = mn_abs + val_rel;
+        else
+            return 0;
+        {
+            unsigned char pb[1024];
+            unsigned k, lim = need;
+            if (lim > sizeof(pb)) lim = sizeof(pb);
+            for (k = 0; k < lim; k++) pb[k] = g_dec[buf[voff + k]];
+            if (out_cnt2 && lim > 0x56u) {
+                *out_cnt2 = ((unsigned)pb[0x52] | ((unsigned)pb[0x53] << 8) |
+                             ((unsigned)pb[0x54] << 16) | ((unsigned)pb[0x55] << 24)) & 0x00ffffffu;
+            }
+            if (lim > 0x3eu) {
+                unsigned c1 = ((unsigned)pb[0x3a] | ((unsigned)pb[0x3b] << 8) |
+                               ((unsigned)pb[0x3c] << 16) | ((unsigned)pb[0x3d] << 24)) & 0x00ffffffu;
+                if (c1 == 0u || c1 > 50000000u) return 0;   /* 合理性闸 */
+                if (out_cnt) *out_cnt = c1;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return 0;
 }
 
 /* ---------------- 纯算法：坐标换算（逐字移植） ---------------- */
@@ -908,6 +1045,17 @@ static int feacore_send_cb_hook(void *self, unsigned cb_id, void *cb_data, unsig
             exif_sz >= 16u && exif_sz <= (4u * 1024u * 1024u)) {
             const u8 *ebuf = (const u8 *)exif_va;
             stage = parse_sony_focus_exif(ebuf, exif_sz, &fw, &fh, &fx, &fy, &orient);
+            /* 快门计数提取：MakerNote 0x9050 Tag9050b → 缓存（m3_tab7d 菜单行读取） */
+            {
+                unsigned c1 = 0, c2 = 0;
+                if (parse_sony_count_exif(ebuf, exif_sz, &c1, &c2)) {
+                    if (g_shots <= 32u || c1 != g_shut_cnt) {
+                        Ls("SHUT"); Lkv(" c1", c1); Lkv(" c2", c2); Lnl();
+                    }
+                    write_shutter_cache(c1);
+                    g_shut_cnt = c1;
+                }
+            }
         }
 
         if (is_ours) {
@@ -1100,6 +1248,8 @@ __attribute__((constructor)) static void ctor(void)
 
     ensure_log();
     Ls("m3_pbfocus: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
 
     g_obj = find_base("libObj.so");
     g_vu2 = find_base("viewUnified2.so");

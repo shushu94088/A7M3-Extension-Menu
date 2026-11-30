@@ -1,0 +1,9 @@
+m3_shutprobe: enter
+ obj=0x0606d000 fsys=0x0739c000
+DRV A: fs=0x00000000 pf=66 dev='/dev/nflasha23'
+ DCIM rc=0x80000086
+DRV B: fs=0x00000002 pf=68 dev='/dev/mmcb'
+ DCIM rc=0x00000002
+no jpg found
+rcv chain on
+m3_shutprobe: ctor done

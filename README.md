@@ -2,7 +2,7 @@
 
 # A7M3-Extension-Menu
 
-**索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 12 项功能 + 自定义 LUT**
+**索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 13 项功能 + 自定义 LUT**
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
@@ -12,7 +12,7 @@
   <a href="../../issues"><img src="https://img.shields.io/github/issues/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Issues"></a>
 </p>
 
-[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [💰 请我喝杯奶茶](#-请我喝杯奶茶) · [🙏 致谢](#-致谢)
+[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [💬 社群交流](#-社群交流) · [☕ 捐赠 Token 助力开发](#-捐赠-token-助力开发) · [🙏 致谢](#-致谢)
 
 </div>
 
@@ -23,7 +23,7 @@
 > [!NOTE]
 > 本项目为 Sony A7M3（ILCE-7M3）4.04 的**原厂菜单嫁接方案**：拓展菜单由**原厂 GPU 与系统字库**渲染，与原生菜单体验一致。所有功能**纯 RAM 注入**运行中的 `im.elf`：**零 Flash 写入、零 `.text` 补丁、断电重启 100% 恢复原厂**。
 
-- **原生第 7 大类拓展菜单**：MENU 顶栏新增「拓展菜单」，2 页共 **12 项**，图标排版/分隔线与原生一致。目录：`src/m3_tab7d.c`
+- **原生第 7 大类拓展菜单**：MENU 顶栏新增「拓展菜单」，3 页共 **13 项**（6+6+1，原生单页可视上限 6 行），图标排版/分隔线与原生一致。目录：`src/m3_tab7d.c`
 - **自定义 LUT 导入**：`.cube` 文件拖入即导入，机内**预览 + 拍摄（AdobeRGB/sRGB）三张色彩表**事务式生效，一键恢复原厂。目录：`tools/gen_lut_m3.py` + `src/m3_lut.c`
 - **自定义快门声**：4 模式（关闭/机械/电子/均启用）× 3 档音量，支持 SD 卡 `.wav` **机内自动编码**与 `.adf`，菜单试听/刷新列表。目录：`src/m3_sfx13.c`
 - **水平仪 + 直方图同显**：电子水平仪 DISP 模式叠加实时直方图（原生记录替换方案）。目录：`src/m3_dualhud.c`
@@ -42,8 +42,7 @@
 
 ### 2. 安装 USB 驱动（一次性）
 1. 运行 `tools\camtool-win\zadig-2.9.exe` → *Options → List All Devices*
-2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb0** → *Install*
-3. 进入服务模式后设备会再次出现（`054C:0336`），同样安装 **libusb0**
+2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb-win32** → *Install*
 
 ### 3. 一键注入
 ```bat
@@ -51,7 +50,7 @@ pip install pyusb
 双击 一键注入.bat
 ```
 - 自动上传快门音/双显载荷 → 依次注入 7 个 RAM 插件 → `ALL DONE`
-- 完成后 MENU 出现第 7 大类「拓展菜单」（2 页 12 项）
+- 完成后 MENU 出现第 7 大类「拓展菜单」（3 页 13 项）
 - 每个步骤自带 **USB 自愈**（断连自动复位重试）与 **Python 自动探测**
 
 ### 4. 导入自定义 LUT
@@ -79,6 +78,7 @@ pip install pyusb
 | 10 | **恢复全部默认设置** | 执行 | 全部开关与音效恢复默认 |
 | 11 | **自定义 LUT** | 列表 | 选择机内色彩表（关闭 / 导入的 .cube） |
 | 12 | **恢复原厂色彩** | 执行 | 写回原厂三张色彩表 |
+| 13 | **快门次数** | 查询 | 第 3 页；按 OK 弹窗显示累计曝光次数（EXIF MakerNote 0x9050 缓存；无数据时先拍照并回放一次） |
 
 ---
 
@@ -141,15 +141,28 @@ A7M3-Extension-Menu/
 
 ---
 
-## 💰 请我喝杯奶茶
+## 💬 社群交流
 
-如果这个项目对你有帮助，欢迎请我喝杯奶茶～ 你的支持是持续更新的动力！
+欢迎加入 A7M3 研究社区，一起探索相机的无限可能！
+
+| QQ 群 | 微信群 |
+|:---:|:---:|
+| **A7M3 交流研究学习** | **A7M3 研究交流** |
+| 群号：`854713912` | 扫码入群（7 天有效） |
+| <img src="docs/assets/group-qq.jpg" width="200" alt="QQ 群二维码"> | <img src="docs/assets/group-wechat.png" width="200" alt="微信群二维码"> |
+
+> 📱 **抖音**：搜索 **`shushu94088`**（鼠鼠🐀），关注获取最新开发动态与教程！
+
+## ☕ 捐赠 Token 助力开发
+
+开发不易，每一行代码都凝聚着热爱与坚持。如果这个项目让你的 A7M3 焕发新生，欢迎投喂 Token 助力持续开发——你的支持就是下一次更新的燃料！⚡
+
+如果这个项目让你的创作之旅更精彩，每一份支持都是推动我们前进的力量 ✨
 
 | 微信赞赏 | 支付宝 |
 |:--:|:--:|
 | <img src="docs/assets/sponsor-wechat.jpg" width="220" alt="微信赞赏码"> | <img src="docs/assets/sponsor-alipay.jpg" width="220" alt="支付宝收款码"> |
 
----
 
 ## 🙏 致谢
 

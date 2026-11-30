@@ -30,15 +30,19 @@ if errorlevel 1 (
   goto fail
 )
 echo using python: %PY%
-title A7M3 Extension Menu - One Click Inject
+title A7M3 Extension Menu - 4-Stage Inject (preflight/inject/accept/rollback)
 
-echo === upload shutter sound + payload ===
+echo === [Stage 1/4] preflight (read-only: USB / model 0x3e0005 / ELF gate / delivery) ===
+"%PY%" "%ROOT%preflight.py"
+if errorlevel 1 goto fail_preflight
+
+echo === [Stage 2/4] upload shutter sound + payload ===
 call :run2 "%SCRIPTS%\cam_prep_v2.py"
 if errorlevel 1 goto fail
 call :run2 "%SCRIPTS%\cam_shell.py" "%SCRIPTS%\inst_files.sh"
 if errorlevel 1 goto fail
 
-echo [1/7] extension menu (12 items) ...
+echo [1/7] extension menu (13 items) ...
 set PLUGIN_PATH=%PLUG%\m3_tab7d.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
@@ -73,9 +77,25 @@ set PLUGIN_PATH=%PLUG%\m3_tabicon.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo === ALL DONE - MENU ext (2 pages / 12 items) ===
+echo === [Stage 3/4] acceptance logs (read-only) ===
+echo   OK criteria: bootguard ends with o (healthy), GATE OFF hits = 0
+"%PY%" "%SCRIPTS%\cam_shell.py" "echo == bootguard ==; cat /tmp/jiritsu/m3bootguard.txt 2>/dev/null; echo; echo == GATE OFF hits (0 = good) ==; grep -c 'GATE OFF' /tmp/jiritsu/tab7*.txt 2>/dev/null; echo == plugin log tails ==; for f in /tmp/jiritsu/tab7*.txt; do echo ---- $f ----; tail -n 4 $f 2>/dev/null; done"
+if errorlevel 1 echo [WARN] log pull failed - check USB, re-run scripts\cam_pull_logs.py
+
+echo === [Stage 4/4] rollback (keep this window) ===
+echo   1) EMERGENCY STOP: create empty file /tmp/jiritsu/M3_OFF (or /setting/M3_OFF),
+echo      e.g. python scripts\cam_shell.py "echo > /tmp/jiritsu/M3_OFF" then re-inject;
+echo      all plugins sleep (GATE OFF in logs). Delete the file to resume.
+echo   2) boot_guard latch recovery (after crash loops): delete /tmp/jiritsu/m3bootguard.txt
+echo   3) FULL rollback: power off the camera - pure RAM plugins vanish (zero flash writes).
+echo === ALL DONE - MENU ext (3 pages / 13 items) ===
 pause
 exit /b 0
+
+:fail_preflight
+echo [FAIL] preflight failed - do NOT inject (read-only, camera untouched)
+pause
+exit /b 1
 
 :fail
 echo [FAIL] see message above (check camera USB / retry)

@@ -9,7 +9,7 @@ import usb.backend.libusb0  # noqa: E402
 import jiritsu_lib as jl  # noqa: E402
 
 jl.libusb_backend = lambda: usb.backend.libusb0.get_backend()
-OUT = os.path.join(os.environ.get('PKG', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'tools', 'originals.bin')
+OUT = r'C:\Users\bilib\Documents\deepseek-harness\default-workspace\a7m3\ram_ext_m3\tools\originals.bin'
 j = _robust_connect(jl)
 if not j:
     print('connect failed')

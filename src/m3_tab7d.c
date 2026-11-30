@@ -1,4 +1,4 @@
-/* m3_tab7d.c - 第 7 类「拓展菜单」完整版（2 页 10 项，对齐 a7r3-ram-extension-menu）
+/* m3_tab7d.c - 第 7 类「拓展菜单」完整版（3 页 13 项，6+6+1，对齐 a7r3-ram-extension-menu）
  *
  * 第 1 页（6 项）：
  *   [0] 屏蔽曝光补偿波轮   开/关            proc 0x7f01
@@ -7,11 +7,18 @@
  *   [3] 菜单触摸控制       开/关            proc 0x7f0a
  *   [4] 快门自定义音效     关闭/机械/电子/均 proc 0x7f04
  *   [5] 快门音效音量       低/中/高          proc 0x7f05
- * 第 2 页（4 项）：
+ * 第 2 页（6 项）：
  *   [6] 选择快门音效       内置+音效列表     proc 0x7f07
  *   [7] 试听当前快门音效   执行              proc 0x7f06
  *   [8] 刷新SD卡音效列表   执行+结果弹窗     proc 0x7f08
  *   [9] 恢复全部默认设置   执行              proc 0x7f09
+ *   [10] 自定义 LUT        关闭+LUT 列表     proc 0x7f0b
+ *   [11] 恢复原厂色彩      执行              proc 0x7f0c
+ * 第 3 页（1 项）：
+ *   [12] 快门次数          查询+结果弹窗     proc 0x7f0d（缓存 /tmp/jiritsu/m3shutter.txt，m3_pbfocus 写入）
+ *
+ * 分页教训（2026-11-30 真机）：原生单页可视上限 6 行，6+7 分页时第 2 页第 7 行被
+ * 裁掉不可见（用户"看不到快门次数"）→ 必须每页 ≤6 行，13 项拆 6+6+1 三页。
  *
  * 机制（全部沿用已真机验证的 m3_tab7b/c 路线）：
  *   - 自建 40B 节点树（Tab→Page→Item→Option），只改 root->children/count，原生 6 类零改动；
@@ -57,13 +64,19 @@
 #define ID_EXEC       0x7f010051u
 #define ID_OK         0x7f010052u
 #define ID_SCAN       0x7f010061u   /* 扫描结果（动态） */
+#define ID_CNT        0x7f010062u   /* 快门次数结果（动态） */
 #define ID_SND_BASE   0x7f010100u   /* 音效名 i（0=内置） */
 #define ID_LUT_BASE   0x7f010200u   /* LUT 名 i（0=关闭） */
+#define ID_ASP_BASE   0x7f010280u   /* 比例档 i（0=关闭，1..12 档） */
+#define ID_AST_BASE   0x7f0102c0u   /* 遮罩浓度 i（0..3） */
+#define ID_AGD_BASE   0x7f0102d0u   /* 构图辅助线 i（0..2） */
 #define STR_ON        0x0204e109u
 #define STR_OFF       0x0204e0d2u
 
-#define NROWS         12u
-#define PAGE1_ROWS    6u
+#define NROWS         16u
+#define PAGE_ROWS     6u        /* 原生单页可视上限 6 行（6+7 溢出裁行真机实证） */
+#define NPAGES        3u        /* 16 项拆 6+6+4 */
+#define MAX_PAGE_ROWS 6u
 #define MAX_SND       16u
 #define MAX_OPTS      (MAX_SND + 1u)
 #define MAX_LUT       8u
@@ -99,33 +112,38 @@ static unsigned int g_nsnd = 0;
 static char g_scan_txt[40];
 static unsigned int g_scan_len = 0;
 
+/* 第 12 行快门次数结果文本（数据源 /tmp/jiritsu/m3shutter.txt，m3_pbfocus 缓存） */
+#define SHUTTER_CACHE "/tmp/jiritsu/m3shutter.txt"
+static char g_cnt_txt[40];
+
 static unsigned int N_TAB[10] __attribute__((aligned(4)));
-static unsigned int N_PAGE[2][10] __attribute__((aligned(4)));
+static unsigned int N_PAGE[NPAGES][10] __attribute__((aligned(4)));
 static unsigned int N_ITEM[NROWS][10] __attribute__((aligned(4)));
 static unsigned int N_OPT[NROWS][MAX_OPTS][10] __attribute__((aligned(4)));
 
 static unsigned int A_ROOT_CH[8] __attribute__((aligned(4)));
-static unsigned int A_TAB_CH[2] __attribute__((aligned(4)));
-static unsigned int A_PAGE_CH[2][PAGE1_ROWS] __attribute__((aligned(4)));
+static unsigned int A_TAB_CH[NPAGES] __attribute__((aligned(4)));
+static unsigned int A_PAGE_CH[NPAGES][MAX_PAGE_ROWS] __attribute__((aligned(4)));
 static unsigned int A_ITEM_CH[NROWS][MAX_OPTS] __attribute__((aligned(4)));
 
 static unsigned int A_R_TAB[24] __attribute__((aligned(4)));
-static unsigned int A_R_PAGE[2][24] __attribute__((aligned(4)));
+static unsigned int A_R_PAGE[NPAGES][24] __attribute__((aligned(4)));
 static unsigned int A_R_ITEM[NROWS][48] __attribute__((aligned(4)));
 static unsigned int A_R_OPT[NROWS][MAX_OPTS][48] __attribute__((aligned(4)));
 static unsigned int A_P_TAB[2] __attribute__((aligned(4)));
-static unsigned int A_P_PAGE[2][2] __attribute__((aligned(4)));
+static unsigned int A_P_PAGE[NPAGES][2] __attribute__((aligned(4)));
 static unsigned int A_P_ITEM[NROWS][2] __attribute__((aligned(4)));
 static unsigned int A_P_OPT[NROWS][MAX_OPTS][2] __attribute__((aligned(4)));
 
-/* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 改) / 执行 / 结果+确定 / 执行 / 动态 LUT(ctor 改) / 执行 */
-static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1, 2, 1 };
+/* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 改) / 执行 / 结果+确定 / 执行 / 动态 LUT(ctor 改) / 执行 / 结果+确定 */
+static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1, 2, 1, 2, 13, 4, 3 };
 
 static const char *g_title[NROWS] = {
     "屏蔽曝光补偿波轮", "水平仪与直方图同显", "相册显示焦点位置", "菜单触摸控制",
     "快门自定义音效", "快门音效音量", "选择快门音效", "试听当前快门音效",
     "刷新SD卡音效列表", "恢复全部默认设置",
-    "自定义 LUT", "恢复原厂色彩"
+    "自定义 LUT", "恢复原厂色彩",
+    "快门次数", "构图比例遮罩", "遮罩浓度", "构图辅助线"
 };
 static const char *g_guide[NROWS] = {
     "将曝光补偿拨盘输入固定为0防误触", "电子水平仪模式下同步显示实时直方图",
@@ -133,10 +151,18 @@ static const char *g_guide[NROWS] = {
     "设置自定义快门音的触发模式", "调节自定义快门音播放音量",
     "选择内置或内存卡中的快门音效", "立即试听当前选择的快门音效",
     "重新扫描音效目录并显示结果", "将所有增强开关与音效恢复默认",
-    "选择机内色彩 LUT（关闭或自定义表）", "写回原厂色彩表"
+    "选择机内色彩 LUT（关闭或自定义表）", "写回原厂色彩表",
+    "按OK查看快门累计次数", "12档画幅参考遮罩辅助构图",
+    "遮幅压暗浓度", "构图框线与三分法辅助线"
 };
 static const char *g_sfxmode_txt[4] = { "关闭", "机械快门启用", "电子快门启用", "均启用" };
 static const char *g_vol_txt[3] = { "低", "中", "高" };
+static const char *g_asp_txt[13] = {
+    "关闭", "17:6", "65:24", "2.39:1", "2.35:1", "21:9",
+    "16:9", "3:2", "7:6", "5:4", "1:1", "4:5", "9:16"
+};
+static const char *g_ast_txt[4] = { "仅框线", "45%压暗", "75%压暗", "纯黑遮幅" };
+static const char *g_agd_txt[3] = { "无", "构图框", "框+三分线" };
 
 /* 第 10 行：动态 LUT 列表 */
 static char g_lnames[MAX_LUT][32];
@@ -274,6 +300,9 @@ static void cfg_from_sel(void)
     g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[4] & 3u);
     g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[5] % 3u);
     g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[10] % 10u);
+    g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[13] % 13u);
+    g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[14] % 4u);
+    g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[15] % 3u);
 }
 static void sel_from_cfg(void)
 {
@@ -284,6 +313,9 @@ static void sel_from_cfg(void)
     g_sel[4] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
     g_sel[5] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
     g_sel[10] = g_cfg.b[M3_CFGIDX_LUT] % 10u;
+    g_sel[13] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
+    g_sel[14] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
+    g_sel[15] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
 }
 static void apply_ev(void)
 {
@@ -483,7 +515,7 @@ static void node_copy(unsigned int *dst, unsigned int src)
 }
 
 /* ---------------- 行构建 ----------------
- * opt_kind: 0=开/关(原生串) 1=模式标签 2=音量标签 3=动态音效名 4=执行 5=结果+确定 */
+ * opt_kind: 0=开/关(原生串) 1=模式标签 2=音量标签 3=动态音效名 4=执行 5=结果+确定 6=LUT 名 7=快门结果+确定 */
 static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsigned int o1,
                       unsigned int opt_kind, unsigned int proc)
 {
@@ -502,6 +534,10 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
         case 4: want0 = ID_EXEC; break;
         case 5: want0 = (i == 0u) ? ID_SCAN : ID_OK; break;
         case 6: want0 = ID_LUT_BASE + i; break;
+        case 7: want0 = (i == 0u) ? ID_CNT : ID_OK; break;
+        case 8: want0 = ID_ASP_BASE + i; break;
+        case 9: want0 = ID_AST_BASE + i; break;
+        case 10: want0 = ID_AGD_BASE + i; break;
         default: break;
         }
         node_copy(N_OPT[r][i], src);
@@ -521,14 +557,14 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
     N_ITEM[r][1] = (unsigned int)&A_ITEM_CH[r][0];
     N_ITEM[r][2] = nopt;
     N_ITEM[r][3] = (unsigned int)&A_P_ITEM[r][0];
-    N_ITEM[r][4] = (unsigned int)&N_PAGE[r / PAGE1_ROWS][0];
+    N_ITEM[r][4] = (unsigned int)&N_PAGE[r / PAGE_ROWS][0];
     N_ITEM[r][5] = 4u;
     N_ITEM[r][6] = g_sel[r] + 1u;
     /* 行级取值记录 = 当前值（0xf/0x10，与 sync_row_nodes 一致） */
     patch_val_recs(A_R_ITEM[r], A_P_ITEM[r][1], g_sel[r]);
-    /* [7]/[8] = 页内 1 基序号（doc 31/24 实证约定；第 2 页的行是 1..4 而非 7..10） */
+    /* [7]/[8] = 页内 1 基序号（doc 31/24 实证约定；每页 ≤6 行，页内序号 1..6） */
     {
-        unsigned int ord = (r < PAGE1_ROWS) ? (r + 1u) : (r - PAGE1_ROWS + 1u);
+        unsigned int ord = (r % PAGE_ROWS) + 1u;
         N_ITEM[r][7] = ord;
         N_ITEM[r][8] = ord;
     }
@@ -540,13 +576,18 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
  * 值通道权威 = mgr set（实测全通）+ cfg_sync 显示同步；引擎弹窗的瞬态
  * state（如"SEL r=4 ->0"误吞）不得再污染 g_sel/配置——此处只把行的
  * selected 对齐到引擎 state 供渲染，值不同步。 */
+/* 动作行（无持久选中值、不参与 harvest/cfg 同步）：7 试听 / 8 刷新 / 9 恢复 / 11 原厂 / 12 快门次数 */
+static int is_action_row(unsigned int r)
+{
+    return r == 7u || r == 8u || r == 9u || r == 11u || r == 12u;
+}
 static void harvest(void)
 {
     unsigned int r, i;
-    for (r = 0; r < NROWS; r++) {          /* 选择行 0..6,10；动作行 7/8/9/11 不回读 */
+    for (r = 0; r < NROWS; r++) {          /* 选择行 0..6,10；动作行 7/8/9/11/12 不回读 */
         unsigned int nopt = g_nopts[r];
         int want = -1;
-        if (r == 7u || r == 8u || r == 9u || r == 11u) continue;
+        if (is_action_row(r)) continue;
         for (i = 0; i < nopt && i < MAX_OPTS; i++)
             if (N_OPT[r][i][9] == 2u) { want = (int)i; break; }
         if (want < 0) continue;
@@ -565,6 +606,7 @@ static const char *lookup(unsigned int id)
     if (id == ID_EXEC) return "执行";
     if (id == ID_OK) return "确定";
     if (id == ID_SCAN) return g_scan_txt;
+    if (id == ID_CNT) return g_cnt_txt;
     if (id >= ID_SND_BASE && id < ID_SND_BASE + MAX_OPTS) {
         unsigned int i = id - ID_SND_BASE;
         if (i == 0u) return "内置测试音";
@@ -577,6 +619,9 @@ static const char *lookup(unsigned int id)
         if (i - 1u < g_nluts) return g_lnames[i - 1u];
         return "—";
     }
+    if (id >= ID_ASP_BASE && id < ID_ASP_BASE + 13u) return g_asp_txt[id - ID_ASP_BASE];
+    if (id >= ID_AST_BASE && id < ID_AST_BASE + 4u) return g_ast_txt[id - ID_AST_BASE];
+    if (id >= ID_AGD_BASE && id < ID_AGD_BASE + 3u) return g_agd_txt[id - ID_AGD_BASE];
     return 0;
 }
 
@@ -596,6 +641,45 @@ static void do_rescan(void)
     set_scan_text(g_nsnd, 1);
     Ls("ACT rescan\n");
 }
+
+/* 快门次数查询：读 m3_pbfocus 缓存（8B：'S','H','T','C' + u32 LE count），
+ * 格式化到 g_cnt_txt 供结果弹窗；缓存缺失/校验失败 → 提示文本（fail-closed）。 */
+static void do_shutter_query(void)
+{
+    char b[16];
+    unsigned int cnt = 0;
+    int ok = 0;
+    int fd = m3_open(SHUTTER_CACHE, M3_O_RDONLY);
+    if (fd >= 0) {
+        long n = m3_read(fd, b, 8);
+        m3_close(fd);
+        if (n >= 8 &&
+            b[0] == 'S' && b[1] == 'H' && b[2] == 'T' && b[3] == 'C') {
+            cnt = (unsigned int)(unsigned char)b[4] |
+                  ((unsigned int)(unsigned char)b[5] << 8) |
+                  ((unsigned int)(unsigned char)b[6] << 16) |
+                  ((unsigned int)(unsigned char)b[7] << 24);
+            ok = 1;
+        }
+    }
+    char *p = g_cnt_txt;
+    if (!ok) {
+        const char *s = "暂无快门数据";
+        while (*s) *p++ = *s++;
+        *p = 0;
+    } else {
+        const char *a = "快门次数: ";
+        unsigned int v = cnt, rev = 0, d = 0;
+        while (*a) *p++ = *a++;
+        if (!v) { *p++ = '0'; }
+        else {
+            while (v) { rev = rev * 10 + (v % 10); v /= 10; d++; }
+            while (d--) { *p++ = (char)('0' + (rev % 10)); rev /= 10; }
+        }
+        *p = 0;
+    }
+    Ls("ACT shutter-query ok="); Ld2((unsigned)ok); Lkv(" cnt", cnt); Lnl();
+}
 static void write_lut_cmd(char op, const char *name);   /* 定义在 mgr 区块 */
 
 static void do_reset(void)
@@ -604,10 +688,11 @@ static void do_reset(void)
     g_sel[0] = 1u; g_sel[1] = 1u; g_sel[2] = 1u; g_sel[3] = 1u;
     g_sel[4] = 0u; g_sel[5] = 1u; g_sel[6] = 0u;
     g_sel[10] = 0u;
+    g_sel[13] = 0u; g_sel[14] = 1u; g_sel[15] = 1u;
     write_lut_cmd('R', 0);   /* LUT 关闭（= 恢复原厂色彩表） */
     for (r = 0; r < NROWS; r++) {
         unsigned int nopt = g_nopts[r];
-        if (r == 7u || r == 8u || r == 9u || r == 11u) continue;
+        if (is_action_row(r)) continue;
         N_ITEM[r][6] = g_sel[r] + 1u;
         for (i = 0; i < nopt && i < MAX_OPTS; i++)
             N_OPT[r][i][9] = (i == g_sel[r]) ? 2u : 1u;
@@ -656,6 +741,9 @@ static int row_for_proc(unsigned int proc)
     case 0x7f05u: return 5;
     case 0x7f07u: return 6;
     case 0x7f0bu: return 10;
+    case 0x7f0eu: return 13;
+    case 0x7f0fu: return 14;
+    case 0x7f10u: return 15;
     default: return -1;
     }
 }
@@ -724,6 +812,7 @@ static int mgr_exec_hook(void *self, unsigned proc)
     if (proc == 0x7f08u) { do_rescan(); return 0; }
     if (proc == 0x7f09u) { do_reset(); return 0; }
     if (proc == 0x7f0cu) { write_lut_cmd('R', 0); return 0; }
+    if (proc == 0x7f0du) { do_shutter_query(); return 0; }
     return g_real_exec ? g_real_exec(self, proc) : 0;
 }
 
@@ -776,6 +865,9 @@ static int popup_hook(void *self, void *openinfo, unsigned int node)
     if (node == (unsigned int)&N_ITEM[11][0]) { write_lut_cmd('R', 0); Ls("ACT lut-restore\n"); return 0; }
     if (node == (unsigned int)&N_ITEM[8][0]) {
         do_rescan();      /* 先重扫，再放行原生弹窗显示结果 */
+    }
+    if (node == (unsigned int)&N_ITEM[12][0]) {
+        do_shutter_query();   /* 先读缓存计数，再放行原生弹窗显示结果 */
     }
     return g_real_popup ? g_real_popup(self, openinfo, node) : 0;
 }
@@ -837,7 +929,7 @@ static void cfg_sync(void)
     if (!m3_cfg_load(&g_cfg)) return;
     sel_from_cfg();
     for (r = 0; r < NROWS; r++) {
-        if (r == 7u || r == 8u || r == 9u || r == 11u) continue;
+        if (is_action_row(r)) continue;
         sync_row_nodes(r);
     }
 }
@@ -943,6 +1035,10 @@ static void full_install(void)
         case 8: proc = 0x7f08u; opt_kind = 5; break;
         case 9: proc = 0x7f09u; opt_kind = 4; break;
         case 10: proc = 0x7f0bu; opt_kind = 6; break;
+        case 12: proc = 0x7f0du; opt_kind = 7; break;
+        case 13: proc = 0x7f0eu; opt_kind = 8; break;
+        case 14: proc = 0x7f0fu; opt_kind = 9; break;
+        case 15: proc = 0x7f10u; opt_kind = 10; break;
         default: proc = 0x7f0cu; opt_kind = 4; break;
         }
         {
@@ -952,12 +1048,12 @@ static void full_install(void)
             N_ITEM[r][3] = (unsigned int)&A_P_ITEM[r][0];
         }
         build_row(vptr, r, o0, o1, opt_kind, proc);
-        A_PAGE_CH[r / PAGE1_ROWS][r % PAGE1_ROWS] = (unsigned int)&N_ITEM[r][0];
+        A_PAGE_CH[r / PAGE_ROWS][r % PAGE_ROWS] = (unsigned int)&N_ITEM[r][0];
     }
 
-    /* 两页 */
-    for (p = 0; p < 2u; p++) {
-        unsigned int nrows = (p == 0u) ? PAGE1_ROWS : (NROWS - PAGE1_ROWS);
+    /* 三页（6+6+1） */
+    for (p = 0; p < NPAGES; p++) {
+        unsigned int nrows = ((p + 1u) * PAGE_ROWS <= NROWS) ? PAGE_ROWS : (NROWS - p * PAGE_ROWS);
         unsigned int n = copy_props(rd(page0 + 0x0cu), A_R_PAGE[p], A_P_PAGE[p], ID_TAB, 0u, 0u);
         if (!n) { Ls("page props bad\n"); return; }
         patch_prop(A_P_PAGE[p], 0x0bu, p + 1u);      /* 页号 */
@@ -974,8 +1070,9 @@ static void full_install(void)
     node_copy(N_TAB, cat0);
     A_TAB_CH[0] = (unsigned int)&N_PAGE[0][0];
     A_TAB_CH[1] = (unsigned int)&N_PAGE[1][0];
+    A_TAB_CH[2] = (unsigned int)&N_PAGE[2][0];
     N_TAB[1] = (unsigned int)&A_TAB_CH[0];
-    N_TAB[2] = 2u;
+    N_TAB[2] = NPAGES;
     N_TAB[4] = root;
     N_TAB[5] = 2u;
     N_TAB[6] = 0u; N_TAB[7] = 7u; N_TAB[8] = 7u; N_TAB[9] = 1u;
@@ -1012,13 +1109,13 @@ static void full_install(void)
     A_ROOT_CH[6] = (unsigned int)&N_TAB[0];
     wr32(root + 4u, (unsigned int)&A_ROOT_CH[0]);
     wr32(root + 8u, 7u);
-    Ls("mounted tab7d (2 pages / 10 rows)\nctor done\n");
+    Ls("mounted tab7d (3 pages / 16 rows)\nctor done\n");
 }
 
 __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
-    Ls("m3_tab7d v1.3: enter\n");
+    Ls("m3_tab7d v1.4: enter\n");
     full_install();
     install_rcv_chain();
     cfg_sync();

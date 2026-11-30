@@ -1,0 +1,62 @@
+﻿MSC auth...
+  �ȴ� 0x0336����� 60s��...
+  0x0336 �ѳ���
+service auth...
+  OK
+mount: (0, b'')
+run.sh: ('write', 0)
+libJit: ('write', 0)
+m3_astra_icon_patch: enter
+ vu2=0x14f89000  obj=0x0606d000  segs=834
+ setImage=0x06190861
+ slot cur=0x1550c08d  want=0x1550c08d
+update hook ok
+ctor done
+UPD self0x00350918
+  self[0]=0x1585e498
+  self[1]=0x072b8940
+  self[2]=0x00000000
+  self[3]=0x00000003
+  self[4]=0x003434ac
+  self[5]=0x00350b08
+  self[6]=0x0035ffa8
+  self[7]=0x00350918
+   tabs_raw=0x00000006   icon_w=0x0728b848   fg_w=0x0728b848
+UPD self0x00350918
+  self[0]=0x1585e498
+  self[1]=0x072b8940
+  self[2]=0x00000000
+  self[3]=0x00000003
+  self[4]=0x003434ac
+  self[5]=0x00350b08
+  self[6]=0x0035ffa8
+  self[7]=0x00350918
+   tabs_raw=0x00000006   icon_w=0x0728b848   fg_w=0x0728b848
+UPD self0x00350918
+  self[0]=0x1585e498
+  self[1]=0x072b8940
+  self[2]=0x00000000
+  self[3]=0x00000003
+  self[4]=0x003434ac
+  self[5]=0x00350b08
+  self[6]=0x0035ffa8
+  self[7]=0x00350918
+   tabs_raw=0x00000006   icon_w=0x0728b848   fg_w=0x0728b848
+UPD self0x00350918
+  self[0]=0x1585e498
+  self[1]=0x072b8940
+  self[2]=0x00000000
+  self[3]=0x00000003
+  self[4]=0x003434ac
+  self[5]=0x00350b08
+  self[6]=0x0035ffa8
+  self[7]=0x00350918
+   tabs_raw=0x00000006   icon_w=0x0728b848   fg_w=0x0728b848
+m3_astra_icon_patch: enter
+ vu2=0x14f89000  obj=0x0606d000  segs=846
+ setImage=0x06190861
+ slot cur=0x19dbf138  want=0x1550c08d
+update hook ok
+ctor done
+== done ==
+

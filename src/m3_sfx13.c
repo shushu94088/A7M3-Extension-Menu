@@ -11,12 +11,22 @@
  *   - 试听：/tmp/jiritsu/sfx_cmd.txt = 'P' → 立即播放当前音效一次（菜单"试听"行写入）。
  *   - 选曲：/tmp/jiritsu/sounds/cur.txt（"builtin" = 内置合成测试音）。
  *
- * 触发点：MprIf::SetExifInfo GOT 槽（libObj+0x126b4f4）懒挂载 + 1.5s 去重（m3_sfx12 真机验证）。
+ * 触发点（v2.2-rollback，用户交付行为 = burst 改造前语义）：
+ *   MprIf::SetExifInfo GOT 槽（libObj+0x126b4f4）懒挂载 + **1.5s 簇内去重**
+ *   （docs/26:99 同一张照片 EXIF 回调成簇；真机验证"每次拍照只响一声"）。
+ *
+ *   【burst 实验路（0x1003 消息钩）已编译期禁用，见 SFX_BURST_EXPERIMENTAL】
+ *   禁用原因：v2.1 真机"注入就一直响（22 声/秒循环）"——判据 B（id==0x1003 +
+ *   GetParam(0x1003,0x29) 子消息存在）在 UI/系统常规流量大量存在，0x1003 在
+ *   A7M3 并非快门专用消息（与 A7R3 语义可能不同），45ms 闸被高频流量打满成循环发声。
+ *   恢复条件：先做**只读 MSGHIT 密度测绘**（只打日志不发声）分出 0x1003 的真实快门
+ *   子集（真 LR 窗 / 真 id / 真子参数组合），判据收敛后逐项放开；判据 B 禁止单独启用。
  * ADF 格式：每 32 字节一块 = [lo][31 个 int8 样本]，24000Hz 单声道。
  */
 #include "m3_sys.h"
 #include "m3_log.h"
 #include "m3_cfg.h"
+#include "m3_gate.h"     /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 #include "m3_wav2adf.h"   /* SD 卡 WAV 机内编码（参考仓库 encode_wav_to_adf 移植） */
 
 #define WAV_RAW_CAP      262144u
@@ -45,6 +55,33 @@
 #define TEXT_GOT         0x8e5ae8u
 #define SFX_CMD_PATH     "/tmp/jiritsu/sfx_cmd.txt"
 #define ESHUT_PATH       "/tmp/jiritsu/eshut.txt"
+
+/* ---- 连拍每帧快门声：ObjMsg 0x1003 消息钩常量（docs/15a/40 §2d） ---- *
+ * ====== SFX_BURST_EXPERIMENTAL：burst 实验路总开关（编译期） ======
+ * 0 = v2.2-rollback 交付态：仅 SetExifInfo 触发 + 1.5s 簇内去重（旧"正常"行为）。
+ *     msg 路/判据 A/B 全部编译期裁除，GOT 槽一个都不碰。
+ * 1 = 实验态：0x1003 消息钩 + 判据 A/B + MSGHIT/WINHIT 诊断（仅限实验，
+ *     不得交付用户——v2.1 真机回滚教训：判据 B 超触发 22 声/秒循环）。
+ * 恢复条件：只读 MSGHIT 密度测绘定出 0x1003 的真实快门子集后，先单独放开
+ * 判据 A（真窗），判据 B 禁止单独启用。 */
+#define SFX_BURST_EXPERIMENTAL 0
+
+#define MSG_GETID_GOT    0x0126cb40u  /* MWF::ObjMsg::GetMessageId() const GOT（docs/15a:196） */
+#define GETPARAM_GOT     0x0126bf44u  /* GetParam(unsigned int,Param::Type) GOT（docs/15a:198） */
+#define PLT_LO           0x000ffc24u  /* libObj .plt 起（PLT0 = 懒绑定槽初始值） */
+#define PLT_HI           0x00107a0cu  /* .plt 止（+0x7de8，work-scripts/bmp_create_deps.py） */
+#define RECCNT_LO        0x009b792cu  /* ObjStillRecorder::ParseRecCntInfoPinCommand 入口 */
+#define RECCNT_HI        0x009b8878u  /* 入口+0xF4C；LR 过滤窗口（docs/15a:310） */
+#define MSGID_SHUTTER    0x1003u      /* 快门计数消息 id（A7R3 同值，docs/34:334） */
+#define PARAM_SUB_29     0x29u        /* 子参数类型（A7R3 过滤条件，docs/34:335） */
+#define BURST_MIN_GAP_MS 45           /* ZVP_SHUTTER_BURST_MIN_GAP_MS（zvp_sound.h:108） */
+#define EXIF_FALLBACK_MS 1500         /* exif 兜底（仅 msg 路从未命中时）簇内去重窗 */
+#define MSGHIT_LOG_MAX   50u          /* 诊断：0x1003 命中 LR 分布只打前 50 条 */
+#define WINHIT_LOG_MAX   50u          /* 诊断：窗内调用 id 分布只打前 50 条 */
+#define DIAG_PATH        "/tmp/jiritsu/sfx_diag.txt"  /* '1' = 诊断日志不限量 */
+/* TODO(菜单配合，需 m3_tab7d 侧实现——本插件不动 m3_tab7d.c)：
+ * 如需把 BURST_MIN_GAP_MS / EXIF_FALLBACK_MS 做成可调项，需 m3cfg2 增字段 +
+ * 第 7 类菜单加设置行；当前用编译期常量即可（45ms 覆盖 ≤20fps 全部连拍）。 */
 
 struct dmm_alc_unit {
     unsigned short flag;
@@ -98,9 +135,45 @@ static int (*g_orig_exif)(unsigned int, unsigned int) = 0;
 static volatile int g_hooked = 0;
 static volatile unsigned int g_slot_addr = 0;
 static volatile unsigned int g_shots = 0;
-static volatile unsigned int g_shot_gen = 0, g_ui_seen = 0, g_dup_skip = 0, g_mode_skip = 0;
+static volatile unsigned int g_shot_gen = 0, g_ui_seen = 0, g_mode_skip = 0;
 static void (*g_real_st)(void *, unsigned) = 0;
+
+static volatile int g_play_busy = 0;
+/* v2.2-rollback：1.5s 簇内去重基准（burst 改造前的唯一去重，真机"正常"行为） */
 static volatile long g_last_play_ms = 0;
+
+#if SFX_BURST_EXPERIMENTAL
+/* ---- burst 去重状态机（ZV-E10 zvp_sound.c:1784-1851 移植，两处简化）----
+ * 简化 1：原版三元组(seq/member/ordinal)去重键取自 OSAL 曝光包；A7M3 的
+ *   ObjMsg 0x1003 路径在钩内取三元组需再调 GetParam（重入风险），改用
+ *   "45ms 最小间隔"单调时钟去重（BURST_MIN_GAP_MS）替代三元组。
+ * 简化 2：原版"按键后 75ms 首曝抑制"改为与 SetExifInfo 兜底路径互斥：
+ *   两路共用 45ms 发声闸（同帧先后触发只响一次）；exif 兜底在 msg 路
+ *   命中过一次后永久静默（绝不并存出声，v2.1 真机回归修正）。
+ * 无锁 CAS（ldrex/strex）：两个钩点可能来自不同固件线程。
+ * 断电可回滚：全部为 RAM 内状态，不写 flash。 */
+static volatile int g_bt_lock = 0;
+static volatile long g_bt_last_ms = 0;      /* 上次发声时刻（两路共用 45ms 闸） */
+static volatile long g_bt_last_msg_ms = 0;  /* 上次 0x1003 路发声（诊断 d 值） */
+static volatile long g_bt_last_exif_ms = 0; /* 上次 exif 兜底发声（簇内去重） */
+static volatile unsigned int g_bt_fire = 0, g_bt_dup = 0, g_bt_msg = 0, g_bt_exif = 0;
+
+/* ---- 路径 1 钩点状态 ---- */
+static volatile unsigned int g_msgid_state = 0;  /* 0=待挂 1=已挂 2=身份校验失败(放弃) */
+static volatile unsigned int g_msgid_slot = 0;
+static unsigned int (*g_orig_getid)(void *) = 0;
+/* GetParam(self,id,type) 只读调用（判据 B 用，不挂钩；身份校验后才可调用） */
+static void *(*g_orig_getprm)(void *, unsigned int, unsigned int) = 0;
+static volatile unsigned int g_prm_state = 0;    /* 0=未解析 1=可用 2=身份校验失败 */
+static volatile unsigned int g_id_all = 0, g_id_win = 0, g_id_shutter = 0;
+static volatile unsigned int g_hit_a = 0, g_hit_b = 0;   /* 判据 A/B 触发计数 */
+static volatile unsigned int g_msghit_log = 0, g_winhit_log = 0;  /* 诊断条数 */
+static volatile unsigned int g_diag = 0;         /* /tmp/jiritsu/sfx_diag.txt='1' 解限量 */
+static volatile long g_diag_ms = 0;
+static volatile int g_hook_lock = 0;
+static volatile unsigned int g_msgid_log_once = 0;
+static volatile long g_cfg_ms = 0;
+#endif /* SFX_BURST_EXPERIMENTAL */
 
 /* 配置状态（由 cfg_refresh 轮询更新） */
 static volatile unsigned int g_sfx_mode = 0;   /* 0..3 */
@@ -116,6 +189,52 @@ static long now_ms(void)
     m3_syscall2(263 /*clock_gettime*/, 1 /*CLOCK_MONOTONIC*/, (long)&ts);
     return ts.sec * 1000 + ts.nsec / 1000000;
 }
+
+/* ldrex/strex CAS：1=拿到锁。手写内联汇编而非 __sync builtin，
+ * 保证 -nostdlib 下 UND 只有 __aeabi_*（ELF 冒烟红线）。 */
+static int cas_try(volatile int *p)
+{
+    int old, tmp, one = 1;
+    __asm__ volatile(
+        "1: ldrex  %0, [%2]\n"
+        "   cmp    %0, #0\n"
+        "   bne    2f\n"
+        "   strex  %1, %3, [%2]\n"
+        "   cmp    %1, #0\n"
+        "   bne    1b\n"
+        "2:\n"
+        : "=&r"(old), "=&r"(tmp)
+        : "r"(p), "r"(one)
+        : "cc", "memory");
+    return old == 0;
+}
+static void cas_release(volatile int *p)
+{
+    __asm__ volatile("dmb" ::: "memory");
+    *p = 0;
+}
+
+#if SFX_BURST_EXPERIMENTAL
+/* 45ms 最小间隔发声闸（= ZV-E10 zvp_sound.c:1836 gap_ok；两路共用，
+ * 同帧 msg/exif 先后触发只放行第一个）。*dout = 距上次发声间隔（首发 0）。 */
+static int burst_gate(long now, long *dout)
+{
+    long last, d;
+    if (!cas_try(&g_bt_lock)) { if (dout) *dout = -1; return 0; }
+    last = g_bt_last_ms;
+    d = (last != 0) ? (now - last) : 0;
+    if (dout) *dout = d;
+    if (last != 0 && d < (long)BURST_MIN_GAP_MS) {
+        g_bt_dup++;
+        cas_release(&g_bt_lock);
+        return 0;
+    }
+    g_bt_last_ms = now;
+    g_bt_fire++;
+    cas_release(&g_bt_lock);
+    return 1;
+}
+#endif /* SFX_BURST_EXPERIMENTAL */
 
 static void ensure_log(void)
 {
@@ -364,17 +483,20 @@ static void apply_volume(void)
     Ls("VOL"); Lkd(" lv", lv); Lkh(" rc", (unsigned int)v); Lnl();
 }
 
-static void play(void)
+static void play(const char *src, long d)
 {
     if (!g_ready) return;
     if (g_sfx_mode == 0u) { Ls("PLAY off\n"); return; }
+    if (!cas_try(&g_play_busy)) { Ls("PLAY busy drop src="); Ls(src); Lnl(); return; }
     apply_volume();
     {
         int rc_r = f_adf_request(g_adf_ch, 1u, 0u, CUSTOM_KIND_ID, 0u);
         g_plays++;
-        Ls("PLAY"); Lkd("n", g_plays); Lkh(" r", (unsigned int)rc_r);
+        Ls("PLAY src="); Ls(src); Lkd(" d", (unsigned int)(d < 0 ? 0 : d));
+        Lkd(" n", g_plays); Lkh(" r", (unsigned int)rc_r);
         Lkd(" mode", g_sfx_mode); Lkd(" vol", g_vol_level); Lnl();
     }
+    cas_release(&g_play_busy);
 }
 
 /* 试听命令轮询：'P' = 播放一次并消费 */
@@ -387,12 +509,16 @@ static void poll_cmd(void)
     m3_close(fd);
     if (b != 'P') return;
     Ls("PREVIEW\n");
-    play();
+    play("preview", 0);
     fd = m3_open(SFX_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
     if (fd >= 0) { m3_write(fd, "x", 1); m3_close(fd); }
 }
 
 static int exif_hook(unsigned int, unsigned int);
+#if SFX_BURST_EXPERIMENTAL
+static void try_hook_msgid(void);
+static void try_resolve_getprm(void);
+#endif
 
 static void st_hook(void *sprite, unsigned id)
 {
@@ -413,9 +539,19 @@ static void st_hook(void *sprite, unsigned id)
     }
     if ((g_text_calls % 31u) == 0u) poll_cmd();
     if ((g_text_calls % 97u) == 0u) cfg_refresh();
+#if SFX_BURST_EXPERIMENTAL
+    if ((g_text_calls % 17u) == 0u) {
+        if (g_msgid_state == 0u) try_hook_msgid();
+        if (g_prm_state == 0u) try_resolve_getprm();
+    }
+#endif
     if (g_real_st) g_real_st(sprite, id);
 }
 
+/* v2.2-rollback：burst 改造前的原始触发语义（用户真机确认"正常"的版本）。
+ * 仅 SetExifInfo 触发 + 1.5s 簇内去重（docs/26:99 同一张照片 EXIF 回调成簇）。
+ * 注意：该语义下连拍会合并为一声（已知限制，burst 改造正是为此——
+ * 但 0x1003 判据未收敛前维持此安全行为）。 */
 static int exif_hook(unsigned int a, unsigned int b)
 {
     g_shots++;
@@ -428,16 +564,174 @@ static int exif_hook(unsigned int a, unsigned int b)
             g_mode_skip++;
             if (g_mode_skip < 40u) { Ls("SKIP mode"); Lkd(" mode", g_sfx_mode); Lkd(" es", (unsigned int)es); Lnl(); }
         } else if (g_last_play_ms != 0 && d < 1500) {
-            g_dup_skip++;
+            /* 1.5s 簇内去重（同照片重复回调合并；burst 改造前原语义） */
             Ls("SKIP"); Lkd(" d", (unsigned int)d); Lkd(" shots", g_shots); Lnl();
         } else {
             g_last_play_ms = t;
-            play();
+            play("exif", d);
             Ls("SHOT"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" shots", g_shots); Lnl();
         }
     }
     return g_orig_exif ? g_orig_exif(a, b) : 1;
 }
+
+#if SFX_BURST_EXPERIMENTAL
+/* ---- 路径 1：ObjMsg 0x1003 消息钩（连拍每帧发声，docs/40 §2d） ---- *
+ * v2.1：命中条件 A（LR 窗 0x9b792c..0x9b8878 + id==0x1003）或
+ * 判据 B（id==0x1003 + GetParam(0x1003,0x29) 子消息存在，A7R3 全条件，
+ * 无 LR 过滤）。v2 真机回归：LR 窗疑似非真窗（20 张仅 1 次命中）→
+ * MSGHIT/WINHIT 诊断日志实测 LR 与 id 分布后定真窗。
+ * fail-closed：g_orig_getid 未过身份校验则钩不装；GetParam 槽未过
+ * 身份校验则判据 B 自动禁用（只留 A）。 */
+
+/* 诊断开关轮询：/tmp/jiritsu/sfx_diag.txt='1' 解除 50 条上限（≤2 次/秒 I/O） */
+static void diag_refresh(long t)
+{
+    char b = 0;
+    int fd;
+    if (g_diag_ms != 0 && t - g_diag_ms < 500) return;
+    g_diag_ms = t;
+    fd = m3_open(DIAG_PATH, M3_O_RDONLY);
+    if (fd >= 0) { m3_read(fd, &b, 1); m3_close(fd); }
+    g_diag = (b == '1') ? 1u : 0u;
+}
+
+/* 每帧曝光命中 → 连拍每帧发声。via 位掩码：1=A(LR窗) 2=B(子消息) */
+static void on_exposure_frame(int via_a, int via_b)
+{
+    long t = now_ms();
+    long d = 0;
+    if (!g_ready) return;
+    diag_refresh(t);
+    if (t - g_cfg_ms >= 500) { cfg_refresh(); g_cfg_ms = t; }  /* 节流刷配置 */
+    if (!sfx_should_trigger(g_sfx_mode, is_eshutter())) {
+        g_mode_skip++;
+        if (g_mode_skip < 40u) { Ls("SKIP mode msg"); Lkd(" mode", g_sfx_mode); Lnl(); }
+        return;
+    }
+    if (via_a) g_hit_a++;
+    if (via_b) g_hit_b++;
+    if (!burst_gate(t, &d)) {
+        Ls("SKIP burst src=msg"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" dup", g_bt_dup); Lnl();
+        return;
+    }
+    g_bt_msg++;
+    g_bt_last_msg_ms = t;
+    play(via_a ? (via_b ? "msg-ab" : "msg-a") : "msg-b", d);
+}
+
+static unsigned int msgid_hook(void *self)
+{
+    unsigned int id = g_orig_getid ? g_orig_getid(self) : 0u;
+    unsigned int ra = (unsigned int)((unsigned long)__builtin_return_address(0) & ~1u);
+    g_id_all++;
+    {
+        int win = (ra >= g_obj + RECCNT_LO && ra <= g_obj + RECCNT_HI);
+        if (win) {
+            g_id_win++;
+            /* 诊断：窗内 GetMessageId 调用的 id 分布（v2 疑似窗内并非每帧 0x1003） */
+            if (g_winhit_log < WINHIT_LOG_MAX || g_diag) {
+                g_winhit_log++;
+                Ls("WINHIT"); Lkh(" lr", ra); Lkh(" id", id); Lnl();
+            }
+        }
+        if (id == MSGID_SHUTTER) {
+            unsigned int sid = 0;
+            int sub = 0;
+            if (g_orig_getprm) {
+                void *p = g_orig_getprm(self, MSGID_SHUTTER, PARAM_SUB_29);
+                if (p) { sid = g_orig_getid(p); sub = 1; }
+            }
+            g_id_shutter++;
+            /* 诊断：每条 0x1003 命中的 LR/判据分布（定真窗/判据用） */
+            if (g_msghit_log < MSGHIT_LOG_MAX || g_diag) {
+                g_msghit_log++;
+                Ls("MSGHIT"); Lkh(" lr", ra); Lkd(" win", (unsigned int)win);
+                Lkd(" sub", (unsigned int)sub); Lkh(" sid", sid);
+                Lkd(" n", g_id_shutter); Lnl();
+            }
+            if (win || sub) on_exposure_frame(win, sub);
+        }
+    }
+    return id;
+}
+
+/* 身份校验 + 懒挂载：槽现值必须是 PLT stub（0xFFC24 区间）或外部真身。
+ * - PLT stub：身份合法但未解析——不挂（docs/24:760 教训：保存 PLT stub 作
+ *   原值再调用会经 GOT 跳回钩子自身无限递归），等解析后重试；
+ * - 外部真身（GetMessageId 真身在外部模块，docs/15a:465）：thumb 位/对齐 +
+ *   映射段校验通过才挂钩；
+ * - 其它（libObj 映射内非 PLT / 未映射 / 空）：fail-closed 跳过并打日志。 */
+static void try_hook_msgid(void)
+{
+    unsigned int slot, cur;
+    if (g_msgid_state != 0u) return;
+    if (!g_obj) return;
+    slot = g_obj + MSG_GETID_GOT;
+    if (!in_seg(slot, 4u)) return;
+    cur = rd(slot);
+    if (cur == 0u) {
+        if ((g_msgid_log_once++ % 64u) == 0u) Ls("msgid slot empty -> skip\n");
+        return;
+    }
+    if (cur >= g_obj + PLT_LO && cur < g_obj + PLT_HI) {
+        /* 身份=懒绑定 PLT stub（未解析）：不挂，等真身出现后重试 */
+        if ((g_msgid_log_once++ % 64u) == 0u) Ls("msgid slot PLT stub -> defer (lazy)\n");
+        return;
+    }
+    if (cur >= g_obj && cur < g_obj + 0x011fd054u) {
+        Ls("msgid identity fail in-lib"); Lkh(" cur", cur); Lnl();
+        g_msgid_state = 2;   /* 非预期真身（可能已被他人挂钩）→ 放弃，fail-closed */
+        return;
+    }
+    if ((cur & 1u) ? !in_seg(cur - 1u, 4u) : ((cur & 3u) != 0u || !in_seg(cur, 4u))) {
+        Ls("msgid identity fail unmapped"); Lkh(" cur", cur); Lnl();
+        g_msgid_state = 2;
+        return;
+    }
+    if (!cas_try(&g_hook_lock)) return;   /* 并发安装互斥（st_hook 重试 vs ctor） */
+    g_orig_getid = (unsigned int (*)(void *))cur;
+    g_msgid_slot = slot;
+    mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+    *(volatile unsigned int *)slot = (unsigned int)&msgid_hook;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+    g_msgid_state = 1;
+    cas_release(&g_hook_lock);
+    Ls("msgid hook ok"); Lkh(" cur", cur); Lkh(" slot", slot); Lnl();
+}
+
+/* GetParam(self,id,type) 解析（判据 B 用）：只读 GOT 不挂钩，但调用前
+ * 必须过与 GetMessageId 同款 fail-closed 身份校验——槽现值是 PLT stub
+ * （懒绑定未解析，直接调用会进 PLT0 崩溃）则禁用判据 B 待重试；
+ * libObj 映射内非 PLT / 未映射 → 判据 B 永久禁用。 */
+static void try_resolve_getprm(void)
+{
+    unsigned int slot, cur;
+    if (g_prm_state != 0u) return;
+    if (!g_obj) return;
+    slot = g_obj + GETPARAM_GOT;
+    cur = rd(slot);
+    if (cur == 0u) return;
+    if (cur >= g_obj + PLT_LO && cur < g_obj + PLT_HI) {
+        if ((g_msgid_log_once++ % 64u) == 0u) Ls("getprm slot PLT stub -> defer\n");
+        return;
+    }
+    if (cur >= g_obj && cur < g_obj + 0x011fd054u) {
+        Ls("getprm identity fail in-lib"); Lkh(" cur", cur); Lnl();
+        g_prm_state = 2;
+        return;
+    }
+    if ((cur & 1u) ? !in_seg(cur - 1u, 4u) : ((cur & 3u) != 0u || !in_seg(cur, 4u))) {
+        Ls("getprm identity fail unmapped"); Lkh(" cur", cur); Lnl();
+        g_prm_state = 2;
+        return;
+    }
+    g_orig_getprm = (void *(*)(void *, unsigned int, unsigned int))cur;
+    g_prm_state = 1;
+    Ls("getprm ready"); Lkh(" cur", cur); Lnl();
+}
+#endif /* SFX_BURST_EXPERIMENTAL */
 
 __attribute__((visibility("default")))
 int m3_sfx13_marker(void) { return 0x4d33012c; }
@@ -445,7 +739,9 @@ int m3_sfx13_marker(void) { return 0x4d33012c; }
 __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
-    Ls("m3_sfx13: enter\n");
+    Ls("m3_sfx13 v2.2-rollback: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
     g_obj = find_base("libObj.so");
     g_vu2 = find_base("viewUnified2.so");
     g_biz = find_base("libBizFw.so");
@@ -526,10 +822,21 @@ __attribute__((constructor)) static void ctor(void)
     }
     g_ready = 1;
     Ls("cfg mode="); Ld2(g_sfx_mode); Ls(" vol="); Ld2(g_vol_level); Lnl();
-    play();
+    play("init", 0);
 
     g_slot_addr = g_obj + 0x0126b4f4u;
     Lkh("exif slot", g_slot_addr); Lkh("cur", rd(g_slot_addr)); Lnl();
+#if SFX_BURST_EXPERIMENTAL
+    g_msgid_slot = g_obj + MSG_GETID_GOT;
+    Lkh("msgid slot", g_msgid_slot); Lkh("cur", rd(g_msgid_slot)); Lnl();
+    Lkh("getprm slot", g_obj + GETPARAM_GOT); Lkh("cur", rd(g_obj + GETPARAM_GOT)); Lnl();
+    try_hook_msgid();
+    if (g_msgid_state == 0u) Ls("msgid hook pending (lazy)\n");
+    try_resolve_getprm();
+    if (g_prm_state == 0u) Ls("getprm pending (lazy)\n");
+#else
+    Ls("burst=off (v2.2-rollback: 0x1003 路禁用，仅 SetExifInfo+1.5s)\n");
+#endif
     if (g_vu2 && in_seg(g_vu2 + TEXT_GOT, 4u)) {
         g_real_st = (void (*)(void *, unsigned))rd(g_vu2 + TEXT_GOT);
         mprotect_rw((g_vu2 + TEXT_GOT) & ~0xFFFu, 0x1000u, 3);

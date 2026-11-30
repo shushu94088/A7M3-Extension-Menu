@@ -7,6 +7,7 @@
  */
 #include "m3_sys.h"
 #include "m3_log.h"
+#include "m3_gate.h"  /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 
 #define GOT_RCV        0x0126d3e4u
 #define GOT_VALLOC     0x0126ce64u
@@ -273,6 +274,8 @@ __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
     Ls("m3_touch_cfg: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
     unsigned int obj = find_base("libObj.so");
     if (!obj) { Ls("no libObj\n"); return; }
     parse_maps();

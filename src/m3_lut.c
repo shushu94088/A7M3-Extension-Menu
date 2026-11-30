@@ -24,6 +24,7 @@
 #include "m3_sys.h"
 #include "m3_log.h"
 #include "m3_cfg.h"
+#include "m3_gate.h"  /* 安全件三件套：M3_OFF 门禁 + boot_guard 自熔断（docs/40 §5） */
 
 #define LUT_BYTES     1280u
 #define LUT_NODES     1215u
@@ -435,6 +436,8 @@ __attribute__((constructor)) static void ctor(void)
     unsigned char pin[16];
     ensure_log();
     Ls("m3_lut: enter\n");
+    M3_GATE_ENTER();
+    if (m3_gate_disabled()) { Ls("GATE OFF\n"); return; }
     parse_maps();
     g_lb = find_base("libbackup.so");
     if (!g_lb) { Ls("no libbackup\n"); return; }

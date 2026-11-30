@@ -4,7 +4,7 @@
  * 10 项功能的全部状态。兼容旧版 3 字节 /tmp/jiritsu/m3cfg.bin（tab7d 同步回写，
  * 旧插件 m3_touch_cfg / m3_sfx12 仍可用）。
  *
- * /tmp/jiritsu/m3cfg2.bin 布局（12 字节）：
+ * /tmp/jiritsu/m3cfg2.bin 布局（14 字节，v2.1 扩展；旧 12 字节读取端兼容）：
  *   [0..3]  魔数 "M3C2"
  *   [4]     EV 波轮屏蔽        1=开 0=关
  *   [5]     快门音效模式       0=关闭 1=机械快门启用 2=电子快门启用 3=均启用
@@ -12,7 +12,13 @@
  *   [7]     菜单触摸控制       1=开 0=关
  *   [8]     水平仪+直方图同显  1=开 0=关
  *   [9]     相册显示焦点位置   1=开 0=关
- *   [10..11] 保留
+ *   [10]    自定义 LUT 索引    0=关闭/原厂
+ *   [11]    构图比例档         0=关闭 1..12=12 档比例预设（m3_aspect）
+ *   [12]    遮罩浓度           0=仅框线 1=45%压暗 2=75%压暗 3=纯黑遮幅
+ *   [13]    构图辅助线         0=无框线 1=构图框线 2=框+三分线
+ * 兼容性：写恒为 14 字节；读接受 12/14 字节（旧文件缺省字节按 0=关闭）。
+ * 旧 12 字节读取端只读前 12 字节、写会截断 [12..13]（混版时比例档设置可能
+ * 丢失，全量同版注入无此问题）。
  *
  * 旧版 /tmp/jiritsu/m3cfg.bin（3 字节，向后兼容）：
  *   [0]=EV [1]=快门声开关(=mode!=0) [2]=菜单触摸
@@ -24,7 +30,8 @@
 
 #define M3_CFG2_PATH   "/tmp/jiritsu/m3cfg2.bin"
 #define M3_CFG1_PATH   "/tmp/jiritsu/m3cfg.bin"
-#define M3_CFG2_LEN    12u
+#define M3_CFG2_LEN    14u
+#define M3_CFG2_MINLEN 12u   /* 旧版 12 字节文件也接受（尾部按默认 0） */
 
 #define M3_CFGIDX_EV      4
 #define M3_CFGIDX_SFXMODE 5
@@ -33,6 +40,9 @@
 #define M3_CFGIDX_DUAL    8
 #define M3_CFGIDX_PBFOCUS 9
 #define M3_CFGIDX_LUT     10   /* 自定义 LUT 索引（0=关闭/原厂） */
+#define M3_CFGIDX_ASPECT  11   /* 构图比例档 0=关 1..12（m3_aspect） */
+#define M3_CFGIDX_ASTYLE  12   /* 遮罩浓度 0=仅框线 1=45% 2=75% 3=纯黑 */
+#define M3_CFGIDX_AGUIDE  13   /* 构图辅助线 0=无 1=框 2=框+三分线 */
 
 struct m3_cfg {
     unsigned char b[M3_CFG2_LEN];
@@ -45,6 +55,9 @@ static void m3_cfg_defaults(struct m3_cfg *c)
     c->b[0] = 'M'; c->b[1] = '3'; c->b[2] = 'C'; c->b[3] = '2';
     c->b[M3_CFGIDX_SFXMODE] = 0;   /* 关闭 */
     c->b[M3_CFGIDX_VOL] = 1;       /* 中 */
+    c->b[M3_CFGIDX_ASPECT] = 0;    /* 比例关（打开时默认样式/辅助线见下） */
+    c->b[M3_CFGIDX_ASTYLE] = 1;    /* 45% 压暗 */
+    c->b[M3_CFGIDX_AGUIDE] = 1;    /* 构图框线 */
 }
 
 /* 读取；魔数/长度不符时填默认值并尝试旧版 3 字节迁移。
@@ -60,9 +73,10 @@ static int m3_cfg_load(struct m3_cfg *c)
     if (fd >= 0) {
         n = m3_read(fd, c->b, M3_CFG2_LEN);
         m3_close(fd);
-        if (n >= (long)M3_CFG2_LEN && c->b[0] == 'M' && c->b[1] == '3' &&
+        if (n >= (long)M3_CFG2_MINLEN && c->b[0] == 'M' && c->b[1] == '3' &&
             c->b[2] == 'C' && c->b[3] == '2') {
             ok = 1;
+            /* 旧 12 字节文件：尾部扩展字节保持默认 0（=各功能关闭） */
         } else {
             m3_cfg_defaults(c);
         }
@@ -81,6 +95,10 @@ static int m3_cfg_load(struct m3_cfg *c)
     /* 值域收敛 */
     if (c->b[M3_CFGIDX_SFXMODE] > 3u) c->b[M3_CFGIDX_SFXMODE] = 3u;
     if (c->b[M3_CFGIDX_VOL] > 2u) c->b[M3_CFGIDX_VOL] = 1u;
+    if (c->b[M3_CFGIDX_LUT] > 9u) c->b[M3_CFGIDX_LUT] = 0u;
+    if (c->b[M3_CFGIDX_ASPECT] > 12u) c->b[M3_CFGIDX_ASPECT] = 0u;
+    if (c->b[M3_CFGIDX_ASTYLE] > 3u) c->b[M3_CFGIDX_ASTYLE] = 1u;
+    if (c->b[M3_CFGIDX_AGUIDE] > 2u) c->b[M3_CFGIDX_AGUIDE] = 1u;
     return ok;
 }
 
