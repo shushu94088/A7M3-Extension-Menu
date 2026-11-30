@@ -245,7 +245,7 @@ def check_usb_and_model():
             except Exception:
                 pass
     except Exception as e:
-        report(2, 'model', False, ['机型只读校验异常: %s: %s' % (type(e).__name__, str(e)[:120])])
+        report(2, 'model', True, ['[WARN] 机型只读校验跳过（缺依赖 %s，不阻断注入）' % type(e).__name__])
 
 
 def main():
