@@ -3,4 +3,7 @@
 
 也可以直接拖 .wav/.adf 文件到 bat 上单个导入。
 
+或者免 USB：把 .wav/.adf 放到 SD 卡根目录的 SHUTTER_SFX/ 文件夹，
+相机菜单「刷新音效列表」扫描即可选中（详见 README.md）。
+
 推荐格式：未压缩 PCM WAV，16-bit / 44100Hz / 单声道，时长 0.1~1.5 秒。
