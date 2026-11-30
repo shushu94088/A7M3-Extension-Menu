@@ -39,7 +39,10 @@ else:
 import usb.core
 import usb.util
 import usb.backend.libusb1
-import libusb_package
+try:
+    import libusb_package
+except ImportError:
+    libusb_package = None  # optional: fallback to libusb0
 
 from pmca.usb.driver.generic import GenericUsbDriver
 from pmca.usb.driver.generic.libusb import UsbBackend
@@ -50,7 +53,10 @@ SVC_PID = 0x0336
 
 
 def libusb_backend():
-    return usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
+    if libusb_package is not None:
+        return usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
+    import usb.backend.libusb0
+    return usb.backend.libusb0.get_backend()
 
 
 def find(pid):
