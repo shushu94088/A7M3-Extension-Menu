@@ -194,7 +194,7 @@ def check_usb_and_model():
         import usb.backend.libusb0  # noqa
         import usb.core  # noqa
     except Exception as e:
-        report(1, 'USB', False, ['pyusb/libusb0 不可用: %s（pip install pyusb）' % type(e).__name__])
+        report(1, 'USB', False, ['USB 栈不可用: %s' % type(e).__name__, '修复: pip install pyusb pycryptodome pycryptodomex'])
         report(2, 'model', False, ['USB 栈不可用，机型校验跳过'])
         return
     be = usb.backend.libusb0.get_backend()
