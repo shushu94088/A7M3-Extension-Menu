@@ -39,7 +39,7 @@
 #define LIBOBJ_PLT_LO          0x00100000u
 #define LIBOBJ_PLT_HI          0x00108000u
 
-#define RES_ID_LEVEL_OUTER     0x02008029u
+#define RES_ID_LEVEL_OUTER     0x02008016u   /* v2.9: 真机探针实测——Parser 返回点被查询的 Level 外层记录 id（旧值 0x02008029 未出现） */
 #define WID_NEW_MASTER         0xd1153927u
 
 #define PAYLOAD_PATH  "/tmp_bt/dual_hud_payload.bin"
@@ -48,11 +48,12 @@
 
 /* Parser 返回点候选（getResID 的 blx 返回处） */
 static const unsigned int g_parser_lr[2] = { 0x005b560eu, 0x005b5ba6u };
-/* Gate1 返回点候选（UserGetLayoutMode 的 blx 返回处，ViewStlrec 区） */
+/* Gate1 返回点候选（UserGetLayoutMode 的 blx 返回处，ViewStlrec 区）
+ * v2.9: 换成 2026-12-01 真机探针实测的 A7M3 偏移（原表为 A7R3 猜测值） */
 static const unsigned int g_gate1_lr[12] = {
-    0x001b6e44u, 0x001b7ee6u, 0x001b85d2u, 0x001b85f0u,
-    0x001b88c4u, 0x001b88f8u, 0x001b8e34u, 0x001b8e52u,
-    0x001b8e80u, 0x001b8e80u + 0x26u, 0x001b8f7au, 0x001b8fa6u
+    0x001bc5b6u, 0x001bc5d4u, 0x001b8f7au, 0x001b8fa6u,
+    0x001b9110u, 0x001b8e34u, 0x001bb4e4u, 0x001bb104u,
+    0x001b8e80u, 0x001ba92eu, 0x001bbc1cu, 0x001d3a18u
 };
 
 static int lfd = -1;
@@ -267,6 +268,9 @@ static unsigned int get_resid_hook(void *rec_ptr)
     lr = (unsigned long)__builtin_return_address(0);
     {
         unsigned int lrv = (unsigned int)(lr & ~1UL);
+        /* v2.9: 表里存的是模块偏移，运行时 LR 是绝对地址 → 先归一化再比较
+         * （旧版直接拿绝对 LR 比偏移 = 永远 miss，这是 CAL 校准一直失败的主因） */
+        if (g_obj && lrv >= g_obj && lrv < g_obj + 0x011f6000u) lrv -= g_obj;
         int hit = 0;
         for (unsigned i = 0; i < 2u; i++) if (lrv == g_parser_lr[i]) hit = 1;
         if (!hit && lrv >= 0x005b5000u && lrv < 0x005b6000u) hit = 1; /* parser 区间兜底 */
@@ -326,6 +330,8 @@ static int get_layout_hook(void *self, int dev)
     mode = g_real_layout ? g_real_layout(self, dev) : 0;
     if (g_has_payload && g_enabled && mode == 4) {
         unsigned int lrv = (unsigned int)((unsigned long)__builtin_return_address(0) & ~1UL);
+        /* v2.9: 归一化成模块偏移再与候选表比较（旧版绝对地址比偏移=永远 miss） */
+        if (g_vu2 && lrv >= g_vu2 && lrv < g_vu2 + 0x0790000u) lrv -= g_vu2;
         for (unsigned i = 0; i < 12u; i++) {
             if (lrv == g_gate1_lr[i]) {
                 g_gate_hits++;
