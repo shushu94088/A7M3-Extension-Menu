@@ -72,7 +72,12 @@ BT_PLUGIN = '/tmp_bt/' + BT_NAME
 CMD = (
     '#!/bin/sh\n'
     'exec > /tmp/jiritsu/out_plugin.txt 2>&1\n'
-    'rm -f /tmp/jiritsu/*_v*.so /tmp_bt/plugin_*.so 2>/dev/null\n'
+    'S=/tmp_bt\n'
+    'if ! touch $S/.wt 2>/dev/null; then\n'
+    '  mount -t tmpfs -o size=2048k none /tmp_bt 2>/dev/null\n'
+    '  touch $S/.wt 2>/dev/null || S=/tmp/jiritsu\n'
+    'fi\n'
+    'rm -f $S/.wt $S/plugin_*.so /tmp/jiritsu/*_v*.so 2>/dev/null\n'
     'df -k /tmp 2>/dev/null | tail -2\n'
     'IM=""\n'
     'for d in /proc/[0-9]*; do\n'
@@ -80,19 +85,20 @@ CMD = (
     '  if [ "$n" = "im.elf" ]; then IM=$d; fi\n'
     'done\n'
     'echo "im=$IM"\n'
-    'cp /tmp/jiritsu/injector /tmp_bt/injector\n'
-    'chmod +x /tmp_bt/injector\n'
-    'cp /tmp/jiritsu/%s %s\n'
-    'rm -f /tmp_bt/addon.log /tmp/m3_probe_test.log\n'
+    'cp /tmp/jiritsu/injector $S/injector\n'
+    'chmod +x $S/injector\n'
+    'cp /tmp/jiritsu/%s $S/plugin_%s.so\n'
+    'rm -f $S/addon.log /tmp/m3_probe_test.log\n'
     'P=${IM#/proc/}\n'
     'echo "P=$P"\n'
-    '/tmp_bt/injector $P %s\n'
+    'echo "stage=$S"\n'
+    '$S/injector $P %s\n'
     'echo "injector_rc=$?"\n'
     'sleep 1\n'
     'echo "== addon.log =="\n'
-    'cat /tmp_bt/addon.log 2>/dev/null\n'
+    'cat $S/addon.log 2>/dev/null\n'
     'echo "== done =="\n'
-) % (NAME, BT_PLUGIN, BT_PLUGIN)
+) % (NAME, TAG, TAG)
 
 
 def write_file(j, path, data):

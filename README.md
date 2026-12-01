@@ -248,6 +248,7 @@ A7M3-Extension-Menu/
 | `dlopen FAILED (handle=0)` | 分区满 / .so 损坏 | **断电重启**清缓存→重跑一键注入；反复出现看下方"分区满" |
 | `plugin: ('write', 268435471)` | 分区满 | 见下方"分区满"清理 |
 | 注入过程 USB 断连 | jiritsu 切换间隙 | 脚本自动重试（3次×5s）；持续失败重启相机 |
+| `cp: can't create '/tmp_bt/injector': Read-only file system` + `injector_rc=127` | bt-daemon 把 `/tmp_bt` 挂成只读，旧脚本只在目录不存在时才挂载 | **v2.6 已修**：`run.sh` 先测 `/tmp_bt` 可写性，不可写则挂 tmpfs，仍不行 fallback 到 `/tmp/jiritsu`；日志会打印 `stage=...`。遇到请更新到最新包 |
 | preflight 某项 FAIL | 体检未过 | 看提示逐项解决；实在不行跳过 preflight 直接跑 cam_run_plugin.py |
 
 ### 分区满（"dlopen FAILED / 写入 128"高频元凶）

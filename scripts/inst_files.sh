@@ -1,19 +1,22 @@
-echo "== tmp_bt mount =="
-grep ' /tmp_bt ' /proc/mounts
-if [ ! -d /tmp_bt ]; then
-  echo "tmp_bt missing -> mounting tmpfs"
-  mount -t tmpfs -o size=1024k none /tmp_bt
+echo "== stage dir setup =="
+S=/tmp_bt
+if ! touch $S/.wt 2>/dev/null; then
+  echo "tmp_bt not writable (bt-daemon ro mount?) -> mounting tmpfs"
+  mount -t tmpfs -o size=2048k none /tmp_bt 2>/dev/null
+  touch $S/.wt 2>/dev/null || S=/tmp/jiritsu
 fi
+rm -f $S/.wt
+echo "stage=$S"
 echo "== install dual_hud_payload.bin =="
-cp /tmp/jiritsu/dual_hud_payload.bin /tmp_bt/dual_hud_payload.bin
+cp /tmp/jiritsu/dual_hud_payload.bin $S/dual_hud_payload.bin
 sync
-if [ -f /tmp_bt/dual_hud_payload.bin ]; then
+if [ -f $S/dual_hud_payload.bin ]; then
   echo -n "payload installed, bytes="
-  wc -c < /tmp_bt/dual_hud_payload.bin
+  wc -c < $S/dual_hud_payload.bin
 else
-  echo "PAYLOAD INSTALL FAILED"
+  echo "PAYLOAD INSTALL FAILED (dualhud payload unavailable; dualhud 为实验功能，可忽略)"
 fi
-echo "== /tmp_bt listing =="
-ls -l /tmp_bt
+echo "== stage listing =="
+ls -l $S 2>/dev/null | sed -n '1,12p'
 echo "== im.elf loaded plugin count =="
 grep -c 'plugin_v' /proc/163/maps
