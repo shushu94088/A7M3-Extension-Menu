@@ -627,7 +627,10 @@ static void play(const char *src, long d)
     if (!cas_try(&g_play_busy)) { Ls("PLAY busy drop src="); Ls(src); Lnl(); return; }
     apply_volume();
     {
-        int rc_r = f_adf_request(g_adf_ch, 1u, 0u, CUSTOM_KIND_ID, 0u);
+        int rc_r;
+        Ls("PRE req src="); Ls(src); Lnl();
+        rc_r = f_adf_request(g_adf_ch, 1u, 0u, CUSTOM_KIND_ID, 0u);
+        Ls("POST req\n");
         g_plays++;
         Ls("PLAY src="); Ls(src); Lkd(" d", (unsigned int)(d < 0 ? 0 : d));
         Lkd(" n", g_plays); Lkh(" r", (unsigned int)rc_r);
@@ -681,8 +684,13 @@ static void st_hook(void *sprite, unsigned id)
  * 但 0x1003 判据未收敛前维持此安全行为）。 */
 static int exif_hook(unsigned int a, unsigned int b)
 {
+    int rv;
+    Ls("EXIF enter\n");
+    /* v2.7c: 先透传真身（保持调用方寄存器原样），再放音，避免破坏真身参数 */
+    rv = g_orig_exif ? g_orig_exif(a, b) : 1;
+    Ls("EXIF real ret\n");
     g_shots++;
-    cfg_refresh();   /* 拍照即读最新配置（不依赖 setText 节拍，息屏也能跟上设置） */
+    cfg_refresh();
     {
         long t = now_ms();
         long d = (g_last_play_ms != 0) ? (t - g_last_play_ms) : -1;
@@ -691,7 +699,6 @@ static int exif_hook(unsigned int a, unsigned int b)
             g_mode_skip++;
             if (g_mode_skip < 40u) { Ls("SKIP mode"); Lkd(" mode", g_sfx_mode); Lkd(" es", (unsigned int)es); Lnl(); }
         } else if (g_last_play_ms != 0 && d < 1500) {
-            /* 1.5s 簇内去重（同照片重复回调合并；burst 改造前原语义） */
             Ls("SKIP"); Lkd(" d", (unsigned int)d); Lkd(" shots", g_shots); Lnl();
         } else {
             g_last_play_ms = t;
@@ -699,7 +706,7 @@ static int exif_hook(unsigned int a, unsigned int b)
             Ls("SHOT"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" shots", g_shots); Lnl();
         }
     }
-    return g_orig_exif ? g_orig_exif(a, b) : 1;
+    return rv;
 }
 
 #if SFX_BURST_EXPERIMENTAL
@@ -882,6 +889,8 @@ static void exif_ensure_hook(void)
     cur = rd(g_slot_addr);
     if (!cur) return;
     if (cur == (unsigned int)(unsigned long)&exif_hook) return;
+    /* v2.7d: 仍指向 libObj 内（PLT 桩/未解析）→ 等真身解析后再挂，绝不挂桩 */
+    if (cur >= g_obj && cur < g_obj + 0x011fd054u) return;
     /* 槽位已是真身（不在 libObj 映射范围）→ 更新原函数地址 */
     if (!(cur >= g_obj && cur < g_obj + 0x011fd054u))
         g_orig_exif = (int (*)(unsigned int, unsigned int))cur;
@@ -1009,7 +1018,9 @@ __attribute__((constructor)) static void ctor(void)
      * 往往一次都没挂上 → 快门音效完全没触发。PLT 桩也可安全透传（首次调用完成惰性绑定）。 */
     if (in_seg(g_slot_addr, 4u)) {
         unsigned int cur = rd(g_slot_addr);
-        if (cur) {
+        /* v2.7d: 只有 GOT 已解析成真身（不在 libObj 的 PLT 范围）才允许挂钩。
+         * 挂未解析的 PLT 桩 = 死循环：改写 GOT 后桩会再跳回我们的钩子 → 栈溢出重启。 */
+        if (cur && !(cur >= g_obj && cur < g_obj + 0x011fd054u)) {
             g_orig_exif = (int (*)(unsigned, unsigned))cur;
             mprotect_rw(g_slot_addr & ~0xFFFu, 0x1000u, 3);
             *(volatile unsigned int *)g_slot_addr = (unsigned int)&exif_hook;
@@ -1017,6 +1028,8 @@ __attribute__((constructor)) static void ctor(void)
             __asm__ volatile("isb" ::: "memory");
             g_hooked = 1;
             Ls("exif hook now\n");
+        } else {
+            Ls("exif hook pending (GOT unresolved)\n");
         }
     }
     install_rcv();   /* v2.7b: rcv 节拍持续重挂 exif 钩 */
