@@ -1126,10 +1126,9 @@ static int enter_pb_hook(void *self, unsigned long a, unsigned long b, int c)
 __attribute__((noinline))
 static int exit_pb_hook(void *self)
 {
-    Ls("EVT exit_pb\n");
-    if (fb_lock()) { pb_box_hide(); fb_unlock(); }
-    g_in_still_pb = 0;
-    g_focus_valid = 0;
+    /* v2.8: 该钩子实为「当前图片显示结束」而非退出回放（每张都会调）→ 不能在这里 hide，
+     * 否则红框刚画上就被清掉（闪一下）。真正的回放视图退出由 vspb_close_hook 处理。 */
+    Ls("EVT exit_pb (keep box)\n");
     dsb();
     return g_real_exit_pb(self);
 }
@@ -1147,6 +1146,7 @@ static int vspb_open_hook(void *self, unsigned a1, unsigned a2, unsigned a3)
     {
         int rc = real(self, a1, a2, a3);
         g_in_still_pb = 1;
+        Ls("VSPB open\n");
         dsb();
         return rc;
     }
@@ -1156,6 +1156,7 @@ static int vspb_close_hook(void *self, unsigned a1, unsigned a2, unsigned a3)
 {
     vspb_fn3 real = g_real_close_main;
     if (inst_vptr(self) == g_vspb_4k_vptr && g_real_close_4k) real = g_real_close_4k;
+    Ls("VSPB close\n");
     if (fb_lock()) { pb_box_hide(); fb_unlock(); }
     g_in_still_pb = 0;
     g_focus_valid = 0;
