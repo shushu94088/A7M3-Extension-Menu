@@ -92,7 +92,7 @@ CMD = (
     'P=${IM#/proc/}\n'
     'echo "P=$P"\n'
     'echo "stage=$S"\n'
-    '$S/injector $P %s\n'
+    '$S/injector $P $S/plugin_%s.so\n'
     'echo "injector_rc=$?"\n'
     'sleep 1\n'
     'echo "== addon.log =="\n'
