@@ -1,4 +1,4 @@
-"""preflight.py - 注入前只读体检（docs/40 §5 吸收 ZV-E10 `--check` 分步体检纪律）
+﻿"""preflight.py - 注入前只读体检（docs/40 §5 吸收 ZV-E10 `--check` 分步体检纪律）
 
 用法：
     python preflight.py            # 全量体检（USB + 机型 + ELF 门禁 + 交付一致性）
@@ -12,7 +12,7 @@
                         便携包/无 bash 时退化为内嵌 ELF 冒烟（判据与其一致：
                         ARM32 ET_DYN / 零 NEEDED·TEXTREL / UND 仅 __aeabi_* / INIT_ARRAY）
   [4/4] 交付一致性     - 开发机跑 verify_zip_so.py（build==release==pkg==zip）；
-                        便携包内自查 plugins/ 九件套完整性
+                        便携包内自查 plugins/ 七件套完整性
 
 任一 FAIL → 退出码 1（一键注入.bat 的 preflight 段据此拒绝进入注入）。
 """
@@ -27,8 +27,7 @@ WSROOT = HERE.parents[2] if DEV else HERE           # .../default-workspace
 A7 = HERE.parents[1] if DEV else HERE               # .../a7m3（便携包根）
 
 PLUGINS = ['m3_sfx13.so', 'm3_tab7d.so', 'm3_touch_cfg.so', 'm3_dualhud.so',
-           'm3_pbfocus.so', 'm3_lut.so', 'm3_tabicon.so', 'm3_bracket.so',
-           'm3_multiexp.so']
+           'm3_pbfocus.so', 'm3_lut.so', 'm3_tabicon.so']
 SONY_VID = 0x054c
 MODEL_PROP = 0x3e0005
 MODEL_EXPECT = b'ILCE-7M3' + bytes(8)
@@ -175,7 +174,7 @@ def check_delivery():
         except Exception as e:
             lines.append('verify_zip_so.py 调用失败: %s' % type(e).__name__)
             return report(4, 'delivery', False, lines)
-    # 便携包模式：包内 plugins/ 九件套完整性 + ELF 冒烟已由 [3/4] 覆盖
+    # 便携包模式：包内 plugins/ 七件套完整性 + ELF 冒烟已由 [3/4] 覆盖
     pd = plugins_dir()
     bad = 0
     for so in PLUGINS:
@@ -184,7 +183,7 @@ def check_delivery():
             lines.append('%s: MISSING/太小' % so)
             bad += 1
     if bad == 0:
-        lines.append('包内 plugins/ 九件套齐全（build==pkg 由 verify_zip_so.py 把关）')
+        lines.append('包内 plugins/ 七件套齐全（build==pkg 由 verify_zip_so.py 把关）')
     return report(4, 'delivery', bad == 0, lines)
 
 
