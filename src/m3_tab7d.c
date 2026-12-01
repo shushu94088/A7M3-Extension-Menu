@@ -1,4 +1,4 @@
-/* m3_tab7d.c - 第 7 类「拓展菜单」完整版（4 页 22 项，6+6+6+4，对齐 a7r3-ram-extension-menu）
+/* m3_tab7d.c - 第 7 类「拓展菜单」完整版（3 页 13 项，6+6+1，对齐 a7r3-ram-extension-menu）
  *
  * 第 1 页（6 项）：
  *   [0] 屏蔽曝光补偿波轮   开/关            proc 0x7f01
@@ -10,19 +10,15 @@
  * 第 2 页（6 项）：
  *   [6] 选择快门音效       内置+音效列表     proc 0x7f07
  *   [7] 试听当前快门音效   执行              proc 0x7f06
- *   [8] 刷新音效列表       执行+结果弹窗     proc 0x7f08（本地 /tmp/jiritsu/sounds + SD 卡 SFX/）
+ *   [8] 刷新音效列表       执行+结果弹窗     proc 0x7f08（本地 /tmp/jiritsu/sounds + SD 卡 SHUTTER_SFX/）
  *   [9] 恢复全部默认设置   执行              proc 0x7f09
  *   [10] 自定义 LUT        关闭+LUT 列表     proc 0x7f0b
  *   [11] 恢复原厂色彩      执行              proc 0x7f0c
- * 第 3 页（6 项）：
+ * 第 3 页（1 项）：
  *   [12] 快门次数          查询+结果弹窗     proc 0x7f0d（缓存 /tmp/jiritsu/m3shutter.txt，m3_pbfocus 写入）
- *   [13] 构图比例遮罩      关闭+12 档比例    proc 0x7f0e
- *   [14] 遮罩浓度          4 档              proc 0x7f0f
- *   [15] 构图辅助线        无/框/框+三分     proc 0x7f10
- * 第 4 页（4 项）：
  *
  * 分页教训（2026-11-30 真机）：原生单页可视上限 6 行，6+7 分页时第 2 页第 7 行被
- * 裁掉不可见（用户"看不到快门次数"）→ 必须每页 ≤6 行，22 项拆 6+6+6+4 四页。
+ * 裁掉不可见（用户"看不到快门次数"）→ 必须每页 ≤6 行，13 项拆 6+6+1 三页。
  *
  * 机制（全部沿用已真机验证的 m3_tab7b/c 路线）：
  *   - 自建 40B 节点树（Tab→Page→Item→Option），只改 root->children/count，原生 6 类零改动；
@@ -30,7 +26,7 @@
  *   - 选择行：原生弹窗 + harvest() 状态回读（子节点 state==2 的序号）；
  *   - 执行行（试听/恢复默认）：PAS_MenuListPopup::openMenuPopup GOT 钩子拦截并抑制弹窗；
  *     刷新行：拦截后重扫、更新结果文本、放行原生弹窗显示结果（同 A7R3 的结果弹窗）；
- *   - 状态持久化：/tmp/jiritsu/m3cfg2.bin（18B v2.2）+ 回写旧 m3cfg.bin（兼容旧插件）。
+ *   - 状态持久化：/tmp/jiritsu/m3cfg2.bin（12B v2）+ 回写旧 m3cfg.bin（兼容旧插件）。
  *
  * 红线（doc 31 §八）：不动原生页行数组；不按 sprite 改写标签；回调里不重建节点；
  * 不合成按键；属性记录逐字复制原生模板（含 last/count 语义）。
@@ -61,8 +57,8 @@
 #define SFX_CMD_PATH  "/tmp/jiritsu/sfx_cmd.txt"
 
 #define ID_TAB        0x7f010020u
-#define ID_T_BASE     0x7f010001u   /* 行标题 r=0..21 */
-#define ID_G_BASE     0x7f010071u   /* 行说明 r=0..21（v2.2 移位：0x11+r 会撞 ID_TAB） */
+#define ID_T_BASE     0x7f010001u   /* 行标题 r=0..11 */
+#define ID_G_BASE     0x7f010011u   /* 行说明 r=0..11 */
 #define ID_SFXM_BASE  0x7f010031u   /* 快门音效模式 0..3 */
 #define ID_VOL_BASE   0x7f010041u   /* 音量 0..2 */
 #define ID_EXEC       0x7f010051u
@@ -74,20 +70,16 @@
 #define ID_ASP_BASE   0x7f010280u   /* 比例档 i（0=关闭，1..12 档） */
 #define ID_AST_BASE   0x7f0102c0u   /* 遮罩浓度 i（0..3） */
 #define ID_AGD_BASE   0x7f0102d0u   /* 构图辅助线 i（0..2） */
-#define ID_BRKN_BASE  0x7f010300u   /* 对焦包围张数 i（0..4 = 3/5/7/9/12 张） */
-#define ID_BRKS_BASE  0x7f010310u   /* 包围步长 i（0..2 = 小/中/大） */
-#define ID_MXPM_BASE  0x7f010320u   /* 多重曝光模式 i（0..2 = 平均/叠加/亮部） */
-#define ID_MXPN_BASE  0x7f010330u   /* 曝光张数 i（0..4 = 2/3/4/6/8 张） */
 #define STR_ON        0x0204e109u
 #define STR_OFF       0x0204e0d2u
 
 #define NROWS         16u
 #define PAGE_ROWS     6u        /* 原生单页可视上限 6 行（6+7 溢出裁行真机实证） */
-#define NPAGES        4u        /* 22 项拆 6+6+6+4 */
+#define NPAGES        3u        /* 16 项拆 6+6+4 */
 #define MAX_PAGE_ROWS 6u
 #define MAX_SND       16u
 #define MAX_OPTS      (MAX_SND + 1u)
-#define MAX_LUT       16u
+#define MAX_LUT       8u
 #define LUT_DIR       "/tmp/jiritsu/luts"
 #define LUT_CMD_PATH  "/tmp/jiritsu/lut_cmd.txt"
 
@@ -112,7 +104,7 @@ static unsigned int g_txtmiss = 0;   /* 未映射合成 ID 采样计数 */
 static unsigned int g_sel[NROWS];
 static struct m3_cfg g_cfg;
 
-/* 第 6 行动态音效列表（本地 /tmp/jiritsu/sounds + SD 卡 SFX/ 合并） */
+/* 第 6 行动态音效列表（本地 /tmp/jiritsu/sounds + SD 卡 SHUTTER_SFX/ 合并） */
 static char g_snames[MAX_SND][32];        /* 显示名（SD 条目带 "[SD] " 前缀标注来源） */
 static char g_stok[MAX_SND][48];          /* cur.txt 令牌（SD 条目 = "sd:<盘符>:<文件名>"） */
 static unsigned char g_ssd[MAX_SND];      /* 1 = SD 卡来源 */
@@ -146,29 +138,25 @@ static unsigned int A_P_PAGE[NPAGES][2] __attribute__((aligned(4)));
 static unsigned int A_P_ITEM[NROWS][2] __attribute__((aligned(4)));
 static unsigned int A_P_OPT[NROWS][MAX_OPTS][2] __attribute__((aligned(4)));
 
-/* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 改) / 执行 / 结果+确定 / 执行 /
- * 动态 LUT(ctor 改) / 执行 / 结果+确定 / 13 比例 / 4 浓度 / 3 辅助线 / 5 张数 / 3 步长 /
- * 执行 / 3 模式 / 5 张数 / 执行 */
-static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1, 2, 1, 2, 3 };
+/* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 改) / 执行 / 结果+确定 / 执行 / 动态 LUT(ctor 改) / 执行 / 结果+确定 */
+static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1, 2, 1, 2, 13, 4, 3 };
 
 static const char *g_title[NROWS] = {
     "屏蔽曝光补偿波轮", "水平仪与直方图同显", "相册显示焦点位置", "菜单触摸控制",
     "快门自定义音效", "快门音效音量", "选择快门音效", "试听当前快门音效",
     "刷新音效列表", "恢复全部默认设置",
     "自定义 LUT", "恢复原厂色彩",
-    "快门次数", "构图比例遮罩", "遮罩浓度", "构图辅助线",
-    "构图辅助线"
+    "快门次数", "构图比例遮罩", "遮罩浓度", "构图辅助线"
 };
 static const char *g_guide[NROWS] = {
     "将曝光补偿拨盘输入固定为0防误触", "电子水平仪模式下同步显示实时直方图",
     "回放照片时叠加标注对焦点位置", "支持触摸操作菜单大类翻页与弹窗",
     "设置自定义快门音的触发模式", "调节自定义快门音播放音量",
     "选择内置或内存卡中的快门音效", "立即试听当前选择的快门音效",
-    "重扫音效列表（SD: SFX/ 目录）", "将所有增强开关与音效恢复默认",
+    "重扫音效列表,支持SD卡 SHUTTER_SFX/ 目录", "将所有增强开关与音效恢复默认",
     "选择机内色彩 LUT（关闭或自定义表）", "写回原厂色彩表",
     "按OK查看快门累计次数", "12档画幅参考遮罩辅助构图",
-    "遮幅压暗浓度", "构图框线与三分法辅助线",
-    "构图框线与三分法辅助线"
+    "遮幅压暗浓度", "构图框线与三分法辅助线"
 };
 static const char *g_sfxmode_txt[4] = { "关闭", "机械快门启用", "电子快门启用", "均启用" };
 static const char *g_vol_txt[3] = { "低", "中", "高" };
@@ -178,20 +166,10 @@ static const char *g_asp_txt[13] = {
 };
 static const char *g_ast_txt[4] = { "仅框线", "45%压暗", "75%压暗", "纯黑遮幅" };
 static const char *g_agd_txt[3] = { "无", "构图框", "框+三分线" };
-static const char *g_brkn_txt[5] = { "3 张", "5 张", "7 张", "9 张", "12 张" };
-static const char *g_brks_txt[3] = { "小", "中", "大" };
-static const char *g_mxm_txt[3] = { "平均", "叠加", "亮部" };
-static const char *g_mxn_txt[5] = { "2 张", "3 张", "4 张", "6 张", "8 张" };
-/* 张数档 → 实际值（m3brk.cfg[4] / m3mxp.cfg[5]） */
-static const unsigned int g_brk_counts[5] = { 3u, 5u, 7u, 9u, 12u };
-static const unsigned int g_mxp_counts[5] = { 2u, 3u, 4u, 6u, 8u };
 
-/* 第 10 行：动态 LUT 列表（本地 /tmp/jiritsu/luts + SD 卡 LUTS/ 合并） */
-static char g_lnames[MAX_LUT][32];        /* 显示名（SD 条目带 "[SD] " 前缀标注来源） */
-static char g_ltok[MAX_LUT][48];          /* 命令令牌（SD 条目 = "sd:<盘符>:<文件名>"，与音效 cur.txt 同约定） */
-static unsigned char g_lsd[MAX_LUT];      /* 1 = SD 卡来源 */
+/* 第 10 行：动态 LUT 列表 */
+static char g_lnames[MAX_LUT][32];
 static unsigned int g_nluts = 0;
-static unsigned int g_lnsd = 0;           /* 其中 SD 条目数 */
 
 static unsigned long slen(const char *s) { unsigned long n = 0; while (s[n]) n++; return n; }
 static int seq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
@@ -325,14 +303,10 @@ static void cfg_from_sel(void)
     g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[3] == 0u) ? 1u : 0u;
     g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[4] & 3u);
     g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[5] % 3u);
-    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[10] % 17u);
+    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[10] % 10u);
     g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[13] % 13u);
     g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[14] % 4u);
     g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[15] % 3u);
-    g_cfg.b[M3_CFGIDX_BRKN] = (unsigned char)(g_sel[16] % 5u);
-    g_cfg.b[M3_CFGIDX_BRKS] = (unsigned char)(g_sel[17] % 3u);
-    g_cfg.b[M3_CFGIDX_MXPM] = (unsigned char)(g_sel[19] % 3u);
-    g_cfg.b[M3_CFGIDX_MXPN] = (unsigned char)(g_sel[20] % 5u);
 }
 static void sel_from_cfg(void)
 {
@@ -342,14 +316,10 @@ static void sel_from_cfg(void)
     g_sel[3] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
     g_sel[4] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
     g_sel[5] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
-    g_sel[10] = g_cfg.b[M3_CFGIDX_LUT] % 17u;
+    g_sel[10] = g_cfg.b[M3_CFGIDX_LUT] % 10u;
     g_sel[13] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
     g_sel[14] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
     g_sel[15] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
-    g_sel[16] = g_cfg.b[M3_CFGIDX_BRKN] % 5u;
-    g_sel[17] = g_cfg.b[M3_CFGIDX_BRKS] % 3u;
-    g_sel[19] = g_cfg.b[M3_CFGIDX_MXPM] % 3u;
-    g_sel[20] = g_cfg.b[M3_CFGIDX_MXPN] % 5u;
 }
 static void apply_ev(void)
 {
@@ -410,44 +380,34 @@ static void scan_sounds(void)
     Lkv("snds", g_nsnd); Lnl();
 }
 
-/* ---------------- SD 卡扫描（Fsys 高层 API：Fsys_FindFirst/FindNext） ----------------
- * 契约（libObj 调用点 + libInfraFsys 反汇编实证 2026-12-01；偏移 docs/29 §3.1）：
- *   int Fsys_FindFirst(const char *path, unsigned char attr, void *find_info);
- *   int Fsys_FindNext(void *find_info);   // 0=有条目；非 0=结束/出错（2=枚举完）
- *   find_info >=0x828B：[0]=文件名指针(LFN)、[0x08]=大小、[0x26]=属性（0x10=目录）。
- *   path = "X:\目录\通配符"（'/' 亦可，内部归一为 '\'）；通配 '*' 只许在最后一段。
- *   fsys_CreatePathInfo 强制每段 8.3（名字 <=8、扩展名 <=3）——SHUTTER_SFX（11 字符）
- *   正是被它拒掉的 → 目录名改 SFX/（音效）+ LUTS/（LUT）。
- *   SD 文件名同样须 8.3 才能被 Fsys_Open 读取 → 扫描期即过滤（只列可读条目）。
- * 锁：高层 API 内部完成 GetDeviceMutexId/Lock/Unlock，调用方不加锁、不碰 drv 内部
- * 状态（PrFILE 底层手动锁 = 死锁根因，本模块彻底不调用 PrFILE_*）。
- * fail-closed：任一步失败静默跳过该盘，不影响本地音效/LUT 列表。 */
+/* ---------------- SD 卡 SHUTTER_SFX/ 扫描（PrFILE 底层） ----------------
+ * 参考 a7r3_shutter_sfx.c: scan_sd_dir_prfile / acquire_drive（docs/34 §4.5）。
+ * 原厂 Fsys_FindFirst 拒绝 8.3 以外目录名（SHUTTER_SFX 11 字符）→ 直接走底层
+ * PrFILE_fsfirst/fsnext。A7M3 4.04 libInfraFsys 偏移见 docs/29 §3.1（实测）：
+ *   Fsys_GetMountDrives 0x17dd1 / fsys_GetDriveInfoFromPath 0x16b51 /
+ *   fsys_GetDeviceMutexId 0x16a71 / fsysDep_UnlockDevice 0x24dfd /
+ *   PrFILE_fsfirst 0x203a1 / PrFILE_fsnext 0x20595（+ TNtfs 族 0x2a599/0x2a7b1 兜底）。
+ * 安全：设备互斥锁 + 状态指针检查 + /dev/nflash 跳过（acquire_drive 语义）；
+ * 任一步失败 → 静默跳过该盘（fail-closed），不影响本地音效列表。 */
+typedef int (*m3_get_drv_fn)(const char *, void **);
 typedef unsigned int (*m3_mount_fn)(void);
-typedef int (*m3_ffind_fn)(const char *, unsigned char, void *);   /* path, attr, find_info */
-typedef int (*m3_fnext_fn)(void *);                                 /* find_info */
+typedef int (*m3_mutex_fn)(void *);
+typedef void (*m3_unlock_fn)(int);
+typedef int (*m3_fsfirst_fn)(void *, const char *, unsigned char, void *);
+typedef int (*m3_fsnext_fn)(void *, void *);
 
+#define FSYS_GET_DRV       0x00016b51u
 #define FSYS_GET_MOUNT     0x00017dd1u
-#define FSYS_FINDFIRST     0x000194d9u   /* Fsys_FindFirst（Thumb 位已含） */
-#define FSYS_FINDNEXT      0x00019695u   /* Fsys_FindNext */
+#define FSYS_GET_MUTEX     0x00016a71u
+#define FSYS_UNLOCK_DEV    0x00024dfdu
+#define FSYS_PRFILE_FIRST  0x000203a1u
+#define FSYS_PRFILE_NEXT   0x00020595u
+#define FSYS_TNTFS_FIRST   0x0002a599u   /* fsysDepTNtfs_fsfirst（exFAT 兜底，m3_shutprobe 实证） */
+#define FSYS_TNTFS_NEXT    0x0002a7b1u
 
 static unsigned int g_fsys = 0;
 static int g_fsys_tried = 0;
 static unsigned char g_find_info[0x900] __attribute__((aligned(8)));
-
-/* 8.3 短名判定（fsys_CreatePathInfo 同语义：名字第 9 字符处即拒绝）。
- * 非 8.3 名 Fsys_Open 读不了 → 扫描期过滤，只列可读条目（fail-closed）。 */
-static int name_is_83(const char *n)
-{
-    unsigned long i = 0, l = slen(n), dot = 0;
-    if (l < 3u || l > 12u) return 0;
-    for (; i < l; i++) {
-        char c = n[i];
-        if (c == '.') { if (dot) return 0; dot = i; continue; }
-        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '_' || c == '-')) return 0;
-    }
-    return (dot >= 1u && dot <= 8u && (l - dot) >= 2u && (l - dot) <= 4u) ? 1 : 0;
-}
 
 static int sd_fsys_ok(void)
 {
@@ -459,97 +419,126 @@ static int sd_fsys_ok(void)
     return g_fsys != 0u;
 }
 
-static int ends_bin(const char *n)
+/* acquire_drive（a7r3:640-671 移植）：拿 drv + 设备互斥锁 + 状态指针检查。
+ * 状态指针偏移 0x135c 为 A7R3 布局（docs/34:389）；M3 未反证——仅当指针
+ * 可读且错误位置位（& 0x140）才拒绝该盘，指针不可读视为"未知"放行并记日志，
+ * 避免布局差异把整个 SD 扫描打死（扫描本身无写操作，最坏是列不出文件）。 */
+static int sd_acquire(char drive, void **out_drv, int *out_mutex)
 {
-    unsigned long l = slen(n);
-    return l > 4 && n[l - 4] == '.' && (n[l - 3] | 0x20) == 'b' && (n[l - 2] | 0x20) == 'i' && (n[l - 1] | 0x20) == 'n';
+    char root[4];
+    void *drv = 0;
+    int rc, mutex_id;
+    if (!sd_fsys_ok()) return -1;
+    root[0] = drive; root[1] = ':'; root[2] = '\\'; root[3] = 0;
+    rc = ((m3_get_drv_fn)(g_fsys + FSYS_GET_DRV))(root, &drv);
+    if (rc != 0 || !drv) return -1;
+    if (!in_seg((unsigned int)drv, 0x1400u)) { Ls("SD drv unmap\n"); return -1; }
+    /* 内置 NAND 跳过（acquire_drive: 设备名 /dev/nflash → 非 SD） */
+    if (in_seg((unsigned int)drv + 0x954u, 12u)) {
+        const char *dev = (const char *)drv + 0x954;
+        static const char nf[] = "/dev/nflash";
+        int i, hit = 1;
+        for (i = 0; i < 11; i++) if (dev[i] != nf[i]) { hit = 0; break; }
+        if (hit) { Ls("SD skip nflash\n"); return -1; }
+    }
+    mutex_id = ((m3_mutex_fn)(g_fsys + FSYS_GET_MUTEX))((char *)drv + 0x954);
+    if (in_seg((unsigned int)drv + 0x135cu, 4u)) {
+        unsigned int sp = *(unsigned int *)((char *)drv + 0x135c);
+        if (sp && in_seg(sp, 4u) && ((*(unsigned int *)sp) & 0x140u) != 0u) {
+            Lkh("SD state bad", sp); Lnl();
+            ((m3_unlock_fn)(g_fsys + FSYS_UNLOCK_DEV))(mutex_id);
+            return -1;
+        }
+    } else {
+        Ls("SD state ptr unknown -> continue\n");
+    }
+    *out_drv = drv;
+    *out_mutex = mutex_id;
+    return 0;
 }
 
-/* 追加一个 SD 条目：显示名 "[SD] name"、令牌 "sd:<盘符>:<文件名>"（cur.txt/lut_cmd 同约定）。
- * kind 0=音效表（g_snames/g_stok/g_ssd） 1=LUT 表（g_lnames/g_ltok/g_lsd）。 */
-static void sd_add_entry(int kind, char drive, const char *fn)
+/* 扫一个盘的 SHUTTER_SFX/ 目录：.wav/.adf（不分大小写）→ 并入 g_snames。
+ * 令牌格式 "sd:<盘符>:<文件名>"（cur.txt 用；m3_sfx13 据此走 SD 读取）。 */
+static void sd_scan_dir_prfile(char drive, const char *subdir)
 {
-    unsigned long k = 0, i = 0;
-    char *dsp, *tok;
-    if (kind == 0) { dsp = g_snames[g_nsnd]; tok = g_stok[g_nsnd]; }
-    else           { dsp = g_lnames[g_nluts]; tok = g_ltok[g_nluts]; }
-    dsp[k++] = '['; dsp[k++] = 'S'; dsp[k++] = 'D'; dsp[k++] = ']'; dsp[k++] = ' ';
-    for (i = 0; fn[i] && k < 31u; i++) dsp[k++] = fn[i];
-    dsp[k] = 0;
-    k = 0;
-    tok[k++] = 's'; tok[k++] = 'd'; tok[k++] = ':';
-    tok[k++] = drive; tok[k++] = ':';
-    for (i = 0; fn[i] && k < 47u; i++) tok[k++] = fn[i];
-    tok[k] = 0;
-    if (kind == 0) { g_ssd[g_nsnd] = 1; g_nsnd++; g_nsd++; }
-    else           { g_lsd[g_nluts] = 1; g_nluts++; g_lnsd++; }
-}
-
-/* 扫一个盘的一个目录（Fsys_FindFirst/FindNext，8.3 目录名 + '*' 通配）。
- * kind 0=SFX/（.wav/.adf → 音效表） 1=LUTS/（.bin → LUT 表，跳过 originals）。
- * 只列 8.3 短名条目（Fsys_Open 可读的才进列表）；其余跳过并计数记日志。 */
-static void sd_scan_dir_fsys(char drive, const char *subdir, int kind)
-{
-    char pat[40];
-    int p = 0, rc;
-    unsigned int skip = 0;
+    void *drv = 0;
+    int mutex_id = 0;
+    char pat[32];
+    int p = 0, rc, fam;
+    if (sd_acquire(drive, &drv, &mutex_id) != 0) return;
     pat[p++] = drive; pat[p++] = ':'; pat[p++] = '\\';
     { unsigned i = 0; while (subdir[i] && p + 4 < (int)sizeof(pat)) pat[p++] = subdir[i++]; }
     pat[p++] = '\\'; pat[p++] = '*'; pat[p] = 0;
+    /* 失效 PrFILE_fsfirst 1 条目缓存（drv+0x254），防换卡/重扫回放脏状态（a7r3:1060） */
+    if (in_seg((unsigned int)drv + 0x254u, 1u)) ((unsigned char *)drv)[0x254] = 0;
     memz(g_find_info, sizeof(g_find_info));
-    rc = ((m3_ffind_fn)(g_fsys + FSYS_FINDFIRST))(pat, 0x80u, g_find_info);
-    Ls(kind ? "SD lut scan " : "SD scan "); Lc(drive); Ls(":\\"); Ls(subdir);
-    Lkv(" rc", (unsigned int)(rc < 0 ? -rc : rc)); Lnl();
-    while (rc == 0) {
+    rc = ((m3_fsfirst_fn)(g_fsys + FSYS_PRFILE_FIRST))(drv, pat, 0x80u, g_find_info);
+    fam = 0;
+    if (rc != 0) {
+        memz(g_find_info, sizeof(g_find_info));
+        rc = ((m3_fsfirst_fn)(g_fsys + FSYS_TNTFS_FIRST))(drv, pat, 0x80u, g_find_info);
+        fam = 1;
+    }
+    Ls("SD scan "); Lc(drive); Ls(":\\"); Ls(subdir); Lkv(" rc", (unsigned int)(rc < 0 ? -rc : rc));
+    Lkv(" fam", (unsigned)fam); Lnl();
+    while (rc == 0 && g_nsnd < MAX_SND) {
         const char *fn = 0;
-        unsigned char fat_attr = g_find_info[0x26];   /* find_info[0x26]：0x10 = 目录 */
+        unsigned char fat_attr = g_find_info[0x26];   /* PrFILE: 0x10 = 目录（a7r3:1089） */
         if (in_seg((unsigned int)g_find_info, 4u))
             fn = *(const char *const *)g_find_info;
-        if (fn && in_seg((unsigned int)fn, 1u) && fn[0] != '.' && !(fat_attr & 0x10u)) {
-            int hit;
-            if (kind == 0) hit = (ends_wav(fn) || ends_adf(fn)) && g_nsnd < MAX_SND;
-            else hit = ends_bin(fn) && !(fn[0] == 'o' && fn[1] == 'r' && fn[2] == 'i') &&
-                       g_nluts < MAX_LUT;
-            if (hit) {
-                if (name_is_83(fn)) sd_add_entry(kind, drive, fn);
-                else skip++;
-            }
+        if (fn && in_seg((unsigned int)fn, 1u) && fn[0] != '.' &&
+            !(fam == 0 && (fat_attr & 0x10u)) &&
+            (ends_wav(fn) || ends_adf(fn))) {
+            unsigned long k = 0;
+            char *dsp = g_snames[g_nsnd];
+            char *tok = g_stok[g_nsnd];
+            /* 显示名 "[SD] name"（截断至 31） */
+            dsp[k++] = '['; dsp[k++] = 'S'; dsp[k++] = 'D'; dsp[k++] = ']'; dsp[k++] = ' ';
+            { unsigned long i = 0; for (; fn[i] && k < 31u; i++) dsp[k++] = fn[i]; }
+            dsp[k] = 0;
+            /* 令牌 "sd:X:name"（截断至 47，与 m3_sfx13 解析约定一致） */
+            k = 0;
+            tok[k++] = 's'; tok[k++] = 'd'; tok[k++] = ':';
+            tok[k++] = drive; tok[k++] = ':';
+            { unsigned long i = 0; for (; fn[i] && k < 47u; i++) tok[k++] = fn[i]; }
+            tok[k] = 0;
+            g_ssd[g_nsnd] = 1;
+            g_nsnd++;
+            g_nsd++;
         }
-        if ((kind == 0 && g_nsnd >= MAX_SND) || (kind == 1 && g_nluts >= MAX_LUT)) break;
-        rc = ((m3_fnext_fn)(g_fsys + FSYS_FINDNEXT))(g_find_info);   /* 2=枚举完 */
+        rc = fam ? ((m3_fsnext_fn)(g_fsys + FSYS_TNTFS_NEXT))(drv, g_find_info)
+                 : ((m3_fsnext_fn)(g_fsys + FSYS_PRFILE_NEXT))(drv, g_find_info);
     }
-    if (skip) Lkv(" skip83", skip);
-    Lnl();
+    ((m3_unlock_fn)(g_fsys + FSYS_UNLOCK_DEV))(mutex_id);
 }
 
-/* SD 音效刷新入口：Fsys_GetMountDrives 位掩码 → 逐盘扫 SFX/。
- * SD 段整体重建（先摘上次 SD 条目、本地恒前）→ 重复调用幂等。 */
-static void sd_scan_sfx_fsys(void)
+/* 刷新入口：Fsys_GetMountDrives 位掩码 → 逐盘扫 SHUTTER_SFX/ */
+static void scan_sd_sounds(void)
 {
     unsigned int drives = 0u;
     int i;
-    if (g_nsd && g_nsnd >= g_nsd) g_nsnd -= g_nsd;
-    g_nsd = 0;
     if (!sd_fsys_ok()) { Ls("SD scan skip (no fsys)\n"); return; }
     drives = ((m3_mount_fn)(g_fsys + FSYS_GET_MOUNT))();
     Lkv("SD drives", drives); Lnl();
     if (drives == 0u) drives = 0x7u;
     for (i = 0; i < 26 && g_nsnd < MAX_SND; i++) {
         if (!(drives & (1u << (unsigned)i))) continue;
-        sd_scan_dir_fsys((char)('A' + i), "SFX", 0);
+        sd_scan_dir_prfile((char)('A' + i), "SHUTTER_SFX");
     }
     Lkv("SD found", g_nsd); Lnl();
 }
 
-/* LUT 目录：tmp/jiritsu/luts 下的 .bin 表（原厂 1280B 格式，PC 端 tools/gen_lut_m3.py 生成）。
- * 双源合并：本地 /tmp/jiritsu/luts 的 .bin 先入（索引 0..），SD 卡 LUTS 的 .bin 由
- * sd_scan_luts_fsys 追加（本地恒前，SD 恒后——保证 cfg 序号→本地映射的旧重放仍 fail-closed）。
- * 令牌 g_ltok：本地 = 文件名（旧格式兼容），SD = "sd:<盘符>:<文件名>"。 */
+static int ends_bin(const char *n)
+{
+    unsigned long l = slen(n);
+    return l > 4 && n[l - 4] == '.' && (n[l - 3] | 0x20) == 'b' && (n[l - 2] | 0x20) == 'i' && (n[l - 1] | 0x20) == 'n';
+}
+
+/* LUT 目录：tmp/jiritsu/luts 下的 .bin 表（原厂 1280B 格式，PC 端 tools/gen_lut_m3.py 生成） */
 static void scan_luts(void)
 {
     unsigned char dbuf[2048] __attribute__((aligned(8)));
     g_nluts = 0;
-    g_lnsd = 0;
     int fd = m3_open(LUT_DIR, M3_O_RDONLY);
     if (fd < 0) { Ls("lut dir absent\n"); return; }
     for (int round = 0; round < 4 && g_nluts < MAX_LUT; round++) {
@@ -560,19 +549,11 @@ static void scan_luts(void)
             unsigned int reclen = *(unsigned short *)(dbuf + off + 16);
             unsigned char dtype = dbuf[off + 18];
             const char *name = (const char *)(dbuf + off + 19);
-            if (dtype == 8u && ends_bin(name) && name[0] != '.' &&
-                !(name[0] == 'o' && name[1] == 'r' && name[2] == 'i')) { /* 跳过 originals.bin，与 m3_lut 重放同序 */
+            if (dtype == 8u && ends_bin(name) && name[0] != '.') {
                 char *dst = g_lnames[g_nluts];
                 unsigned long l = slen(name), k = 0;
                 for (; k < l && k < 31u; k++) dst[k] = name[k];
                 dst[k] = 0;
-                {   /* 本地令牌 = 文件名（m3_lut do_apply_name 直读 luts/<名>） */
-                    char *tok = g_ltok[g_nluts];
-                    unsigned long j = 0;
-                    for (; j < l && j < 47u; j++) tok[j] = name[j];
-                    tok[j] = 0;
-                }
-                g_lsd[g_nluts] = 0;
                 g_nluts++;
             }
             if (!reclen) break;
@@ -581,24 +562,6 @@ static void scan_luts(void)
     }
     m3_close(fd);
     Lkv("luts", g_nluts); Lnl();
-}
-
-/* SD LUT 刷新入口：Fsys_GetMountDrives 位掩码 → 逐盘扫 LUTS/（与 sd_scan_sfx_fsys
- * 同款高层 API、同节拍）；SD 段整体重建，重复调用幂等；失败静默跳过（fail-closed）。 */
-static void sd_scan_luts_fsys(void)
-{
-    unsigned int drives = 0u;
-    int i;
-    if (g_lnsd && g_nluts >= g_lnsd) g_nluts -= g_lnsd;
-    g_lnsd = 0;
-    if (!sd_fsys_ok()) { Ls("SD lut scan skip (no fsys)\n"); return; }
-    drives = ((m3_mount_fn)(g_fsys + FSYS_GET_MOUNT))();
-    if (drives == 0u) drives = 0x7u;
-    for (i = 0; i < 26 && g_nluts < MAX_LUT; i++) {
-        if (!(drives & (1u << (unsigned)i))) continue;
-        sd_scan_dir_fsys((char)('A' + i), "LUTS", 1);
-    }
-    Lkv("SD luts found", g_lnsd); Lnl();
 }
 
 static void set_scan_text(unsigned int n, int popup)
@@ -723,9 +686,7 @@ static void node_copy(unsigned int *dst, unsigned int src)
 }
 
 /* ---------------- 行构建 ----------------
- * opt_kind: 0=开/关(原生串) 1=模式标签 2=音量标签 3=动态音效名 4=执行 5=结果+确定
- *           6=LUT 名 7=快门结果+确定 8=比例档 9=遮罩浓度 10=辅助线
- *           11-14=保留 */
+ * opt_kind: 0=开/关(原生串) 1=模式标签 2=音量标签 3=动态音效名 4=执行 5=结果+确定 6=LUT 名 7=快门结果+确定 */
 static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsigned int o1,
                       unsigned int opt_kind, unsigned int proc)
 {
@@ -748,10 +709,6 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
         case 8: want0 = ID_ASP_BASE + i; break;
         case 9: want0 = ID_AST_BASE + i; break;
         case 10: want0 = ID_AGD_BASE + i; break;
-        case 11: want0 = ID_BRKN_BASE + i; break;
-        case 12: want0 = ID_BRKS_BASE + i; break;
-        case 13: want0 = ID_MXPM_BASE + i; break;
-        case 14: want0 = ID_MXPN_BASE + i; break;
         default: break;
         }
         node_copy(N_OPT[r][i], src);
@@ -790,11 +747,10 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
  * 值通道权威 = mgr set（实测全通）+ cfg_sync 显示同步；引擎弹窗的瞬态
  * state（如"SEL r=4 ->0"误吞）不得再污染 g_sel/配置——此处只把行的
  * selected 对齐到引擎 state 供渲染，值不同步。 */
-/* 动作行（无持久选中值、不参与 harvest/cfg 同步）：7 试听 / 8 刷新 / 9 恢复 /
- * 11 原厂 / 12 快门次数 */
+/* 动作行（无持久选中值、不参与 harvest/cfg 同步）：7 试听 / 8 刷新 / 9 恢复 / 11 原厂 / 12 快门次数 */
 static int is_action_row(unsigned int r)
 {
-    return r == 7u || r == 8u || r == 9u || r == 11u || r == 12u || r == 18u || r == 21u;
+    return r == 7u || r == 8u || r == 9u || r == 11u || r == 12u;
 }
 static void harvest(void)
 {
@@ -837,10 +793,6 @@ static const char *lookup(unsigned int id)
     if (id >= ID_ASP_BASE && id < ID_ASP_BASE + 13u) return g_asp_txt[id - ID_ASP_BASE];
     if (id >= ID_AST_BASE && id < ID_AST_BASE + 4u) return g_ast_txt[id - ID_AST_BASE];
     if (id >= ID_AGD_BASE && id < ID_AGD_BASE + 3u) return g_agd_txt[id - ID_AGD_BASE];
-    if (id >= ID_BRKN_BASE && id < ID_BRKN_BASE + 5u) return g_brkn_txt[id - ID_BRKN_BASE];
-    if (id >= ID_BRKS_BASE && id < ID_BRKS_BASE + 3u) return g_brks_txt[id - ID_BRKS_BASE];
-    if (id >= ID_MXPM_BASE && id < ID_MXPM_BASE + 3u) return g_mxm_txt[id - ID_MXPM_BASE];
-    if (id >= ID_MXPN_BASE && id < ID_MXPN_BASE + 5u) return g_mxn_txt[id - ID_MXPN_BASE];
     return 0;
 }
 
@@ -855,8 +807,7 @@ static void do_audition(void)
 static void do_rescan(void)
 {
     scan_sounds();
-    sd_scan_sfx_fsys();   /* SD SFX/：Fsys_FindFirst/FindNext 高层扫描（内部自锁，
-                           * 不碰 PrFILE 底层——PrFILE 手动锁是死锁根因）。同步安全。 */
+    scan_sd_sounds();
     if (g_sel[6] > g_nsnd) { g_sel[6] = 0; write_cur(0); }
     read_cur();
     set_scan_text(g_nsnd, 1);
@@ -903,71 +854,6 @@ static void do_shutter_query(void)
 }
 static void write_lut_cmd(char op, const char *name);   /* 定义在 mgr 区块 */
 
-/* ---------------- 对焦包围 / 多重曝光 文件接口（m3_bracket/m3_multiexp 消费，零符号耦合） ----------------
- * 值变化 → 读-改-写插件 cfg 的 [4]/[5]（张数/模式、步长/张数），键码/flags 等
- * 其它字节保留（键码由 m3_afprobe 实测后 shell 预置，菜单不触碰）；
- * 执行行 → 写 cmd 文件首字节（与 sfx_cmd.txt 试听同构）。 */
-#define BRK_CFG_PATH  "/tmp/jiritsu/m3brk.cfg"
-#define BRK_CMD_PATH  "/tmp/jiritsu/m3brk_cmd.txt"
-#define MXP_CFG_PATH  "/tmp/jiritsu/m3mxp.cfg"
-#define MXP_CMD_PATH  "/tmp/jiritsu/m3mxp_cmd.txt"
-
-static void write_brk_cfg(void)
-{
-    unsigned char b[12];
-    int i, fd;
-    long n = -1;
-    for (i = 0; i < 12; i++) b[i] = 0;
-    fd = m3_open(BRK_CFG_PATH, M3_O_RDONLY);
-    if (fd >= 0) { n = m3_read(fd, b, 12); m3_close(fd); }
-    if (n < 12 || b[0] != 'B' || b[1] != 'R' || b[2] != 'K' || b[3] != '1') {
-        for (i = 0; i < 12; i++) b[i] = 0;
-        b[0] = 'B'; b[1] = 'R'; b[2] = 'K'; b[3] = '1';
-        b[6] = 1u;   /* flags bit0=无AF试拍：AF 槽（brk.cfg）未校准前先保时序（fail-closed） */
-    }
-    b[4] = (unsigned char)g_brk_counts[g_sel[16] % 5u];
-    b[5] = (unsigned char)(g_sel[17] % 3u);
-    fd = m3_open(BRK_CFG_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
-    if (fd >= 0) { m3_write(fd, b, 12); m3_close(fd); }
-    Ls("brk cfg"); Lkv(" n", b[4]); Lkv(" step", b[5]); Lnl();
-}
-static void write_mxp_cfg(void)
-{
-    unsigned char b[12];
-    int i, fd;
-    long n = -1;
-    for (i = 0; i < 12; i++) b[i] = 0;
-    fd = m3_open(MXP_CFG_PATH, M3_O_RDONLY);
-    if (fd >= 0) { n = m3_read(fd, b, 12); m3_close(fd); }
-    if (n < 12 || b[0] != 'M' || b[1] != 'X' || b[2] != 'P' || b[3] != '1') {
-        for (i = 0; i < 12; i++) b[i] = 0;
-        b[0] = 'M'; b[1] = 'X'; b[2] = 'P'; b[3] = '1';
-        b[6] = 0u;   /* 后端 0=FB（实时帧） */
-        b[7] = 6u;   /* flags bit1=取景叠加预览 + bit2=落盘 m3mxp_out.bin */
-    }
-    b[4] = (unsigned char)(g_sel[19] % 3u);
-    b[5] = (unsigned char)g_mxp_counts[g_sel[20] % 5u];
-    fd = m3_open(MXP_CFG_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
-    if (fd >= 0) { m3_write(fd, b, 12); m3_close(fd); }
-    Ls("mxp cfg"); Lkv(" mode", b[4]); Lkv(" n", b[5]); Lnl();
-}
-static void do_bracket_run(void)
-{
-    int fd;
-    write_brk_cfg();
-    fd = m3_open(BRK_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
-    if (fd >= 0) { m3_write(fd, "B", 1); m3_close(fd); }
-    Ls("ACT bracket-run\n");
-}
-static void do_multiexp_run(void)
-{
-    int fd;
-    
-    fd = m3_open(MXP_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
-    if (fd >= 0) { m3_write(fd, "M", 1); m3_close(fd); }
-    Ls("ACT multiexp-run\n");
-}
-
 static void do_reset(void)
 {
     unsigned int r, i;
@@ -975,10 +861,7 @@ static void do_reset(void)
     g_sel[4] = 0u; g_sel[5] = 1u; g_sel[6] = 0u;
     g_sel[10] = 0u;
     g_sel[13] = 0u; g_sel[14] = 1u; g_sel[15] = 1u;
-    g_sel[16] = 0u; g_sel[17] = 1u; g_sel[19] = 0u; g_sel[20] = 0u;
     write_lut_cmd('R', 0);   /* LUT 关闭（= 恢复原厂色彩表） */
-    write_brk_cfg();
-    
     for (r = 0; r < NROWS; r++) {
         unsigned int nopt = g_nopts[r];
         if (is_action_row(r)) continue;
@@ -1037,16 +920,15 @@ static int row_for_proc(unsigned int proc)
     }
 }
 
-/* LUT 命令通道（m3_lut 插件消费）："L <令牌>" = 应用（本地=luts/<名> 或 SD="sd:<盘符>:<名>"），
- * "R" = 恢复原厂。令牌可能到 47 字（SD），缓冲放大到 64。 */
+/* LUT 命令通道（m3_lut 插件消费）："L <文件名>" = 应用 luts/<文件名>，"R" = 恢复原厂 */
 static void write_lut_cmd(char op, const char *name)
 {
-    char line[64];
+    char line[48];
     unsigned k = 0;
     line[k++] = op;
     if (op == 'L' && name) {
         line[k++] = ' ';
-        while (*name && k < 60u) line[k++] = *name++;
+        while (*name && k < 44u) line[k++] = *name++;
     }
     line[k++] = '\n';
     int fd = m3_open(LUT_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
@@ -1081,18 +963,14 @@ static int mgr_set_hook(void *self, unsigned proc, unsigned val)
     if (nopt == 0u) return 0;
     if (val >= nopt) val = nopt - 1u;
     if (r == 6u && val > g_nsnd) val = g_nsnd;   /* 空槽不可选（isDisableVal 双保险） */
-    if (r == 10u && val > g_nluts) val = g_nluts; /* LUT 空槽不可选 */
     if (g_sel[r] != val) {
         g_sel[r] = val;
         sync_row_nodes(r);
         if (r == 6u) write_cur(val);
         if (r == 10u) {
-            /* 写令牌 g_ltok（本地=文件名 / SD="sd:<盘符>:<文件名>"），m3_lut 据此按需读取 */
             if (val == 0u) write_lut_cmd('R', 0);
-            else if (val - 1u < g_nluts) write_lut_cmd('L', g_ltok[val - 1u]);
+            else if (val - 1u < g_nluts) write_lut_cmd('L', g_lnames[val - 1u]);
         }
-        
-        
         cfg_from_sel();
         m3_cfg_save(&g_cfg);
         if (r == 0u) apply_ev();
@@ -1108,8 +986,6 @@ static int mgr_exec_hook(void *self, unsigned proc)
     if (proc == 0x7f09u) { do_reset(); return 0; }
     if (proc == 0x7f0cu) { write_lut_cmd('R', 0); return 0; }
     if (proc == 0x7f0du) { do_shutter_query(); return 0; }
-    
-    
     return g_real_exec ? g_real_exec(self, proc) : 0;
 }
 
@@ -1118,11 +994,9 @@ static int mgr_gray2_hook(void *self, unsigned proc, unsigned val) { (void)proc;
 static int mgr_dis_hook(void *self, unsigned proc) { (void)proc; return 0; }
 static int mgr_dis2_hook(void *self, unsigned proc, unsigned val)
 {
-    /* isDisableVal：音效行（0x7f07）/LUT 行（0x7f0b）空槽隐藏（A7R3 同语义）。
-     * val = 选项序号（音效 0=内置，1..g_nsnd；LUT 0=关闭，1..g_nluts；越界=空槽 → 引擎不画）。
-     * 静态槽表恒建满 MAX_OPTS，SD 异步扫描晚到的条目靠这里动态放行显示（回调不重建节点）。 */
+    /* isDisableVal：音效行（0x7f07）空槽隐藏（A7R3 mgr_is_disable_val_hook 同语义）。
+     * val = 选项序号（0=内置，1..g_nsnd=音效，>g_nsnd=空槽 → 置 disable 引擎不画）。 */
     if (proc == 0x7f07u && val > g_nsnd) return 1;
-    if (proc == 0x7f0bu && val > g_nluts) return 1;
     return 0;
 }
 
@@ -1174,8 +1048,6 @@ static int popup_hook(void *self, void *openinfo, unsigned int node)
     if (node == (unsigned int)&N_ITEM[12][0]) {
         do_shutter_query();   /* 先读缓存计数，再放行原生弹窗显示结果 */
     }
-    
-    
     return g_real_popup ? g_real_popup(self, openinfo, node) : 0;
 }
 
@@ -1184,7 +1056,7 @@ static void text_common(void *sprite, unsigned id, int is_spr)
 {
     const char *cs = lookup(id);
     harvest();
-    if (!cs && id >= 0x7f010000u && id < 0x7f010400u) {
+    if (!cs && id >= 0x7f010000u && id < 0x7f010200u) {
         if (g_txtmiss < 24u) {
             g_txtmiss++;
             Ls("TXT miss id="); Lh2(id); Lkv(" spr", (unsigned int)is_spr); Lnl();
@@ -1257,17 +1129,6 @@ static int rcv_chain(unsigned int qid, void **msg_out, int timeout)
     int rc = g_next_rcv ? g_next_rcv(qid, msg_out, timeout) : -1;
     g_ticks++;
     if ((g_ticks & 127u) == 1u) { persist_check(); cfg_sync(); }
-    /* SD 音效异步扫描：非 UI 线程（rcv 消息循环）执行阻塞 IO，
-     * 每 1024 tick 扫一次（约几分钟），启动 100 tick 后才开始（等系统稳定） */
-    if (g_ticks > 100u && (g_ticks & 1023u) == 5u) {
-        static int sd_scanned = 0;
-        if (!sd_scanned) {
-            sd_scanned = 1;
-            sd_scan_sfx_fsys();   /* SD SFX/ 首扫（Fsys 高层自锁，非 UI 线程双保险） */
-            sd_scan_luts_fsys();  /* SD LUTS/ 的 .bin 同节拍（本地恒前，SD 追加） */
-            Ls("SD async scan done\n");
-        }
-    }
     return rc;
 }
 
@@ -1304,8 +1165,7 @@ static void full_install(void)
     if (!m3_cfg_load(&g_cfg)) Ls("cfg default\n");
     sel_from_cfg();
     scan_sounds();
-    /* sd_scan_sfx_fsys()/sd_scan_luts_fsys()：SD 首扫移至 rcv 节拍（等系统稳定），
-     * 刷新行（do_rescan）同步重扫——Fsys 高层 API 内部自锁，无 PrFILE 死锁风险 */
+    scan_sd_sounds();
     scan_luts();
     read_cur();
     set_scan_text(g_nsnd, 0);
@@ -1313,8 +1173,7 @@ static void full_install(void)
                                           * （A7R3 "静态槽表 + isDisableVal 空槽隐藏" 同款，
                                           *   避免回调里重建节点——doc 31 红线） */
     if (g_nopts[6] > MAX_OPTS) g_nopts[6] = MAX_OPTS;
-    g_nopts[10] = MAX_OPTS;                /* 恒建满槽 17（关闭 1 + LUT 16）；空槽由 mgr_dis2 隐藏，
-                                           * SD 异步扫描晚到条目动态放行（同第 6 行音效款，回调不重建节点） */
+    g_nopts[10] = g_nluts + 1u;            /* 关闭 1 + 实际 LUT 数 */
     if (g_nopts[10] > MAX_OPTS) g_nopts[10] = MAX_OPTS;
 
     root = g_vu2 + ROOT_OFF;
@@ -1374,7 +1233,7 @@ static void full_install(void)
         A_PAGE_CH[r / PAGE_ROWS][r % PAGE_ROWS] = (unsigned int)&N_ITEM[r][0];
     }
 
-    /* 四页（6+6+6+4） */
+    /* 三页（6+6+1） */
     for (p = 0; p < NPAGES; p++) {
         unsigned int nrows = ((p + 1u) * PAGE_ROWS <= NROWS) ? PAGE_ROWS : (NROWS - p * PAGE_ROWS);
         unsigned int n = copy_props(rd(page0 + 0x0cu), A_R_PAGE[p], A_P_PAGE[p], ID_TAB, 0u, 0u);
@@ -1394,7 +1253,6 @@ static void full_install(void)
     A_TAB_CH[0] = (unsigned int)&N_PAGE[0][0];
     A_TAB_CH[1] = (unsigned int)&N_PAGE[1][0];
     A_TAB_CH[2] = (unsigned int)&N_PAGE[2][0];
-    A_TAB_CH[3] = (unsigned int)&N_PAGE[3][0];
     N_TAB[1] = (unsigned int)&A_TAB_CH[0];
     N_TAB[2] = NPAGES;
     N_TAB[4] = root;
@@ -1428,8 +1286,6 @@ static void full_install(void)
     }
     apply_ev();
     mgr_install();   /* 自定义 proc 的取/存/执行托管（A7R3 正解） */
-    
-    
 
     for (unsigned int i = 0; i < 6u; i++) A_ROOT_CH[i] = rd(ch + i * 4u);
     A_ROOT_CH[6] = (unsigned int)&N_TAB[0];
@@ -1441,8 +1297,7 @@ static void full_install(void)
 __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
-    Ls("m3_tab7d v1.6: enter\n");   /* v1.5: SD 扫描/读取改 Fsys 高层 API，目录 SFX/（8.3）
-                                     * v1.6: +构图 3 行 +对焦包围/多重曝光 6 行（22 项 4 页） */
+    Ls("m3_tab7d v1.4: enter\n");
     full_install();
     install_rcv_chain();
     cfg_sync();
