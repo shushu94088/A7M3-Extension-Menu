@@ -653,6 +653,7 @@ static void poll_cmd(void)
 }
 
 static int exif_hook(unsigned int, unsigned int);
+static void exif_ensure_hook(void);   /* v2.7b 前向声明 */
 #if SFX_BURST_EXPERIMENTAL
 static void try_hook_msgid(void);
 static void try_resolve_getprm(void);
@@ -662,19 +663,7 @@ static void st_hook(void *sprite, unsigned id)
 {
     g_text_calls++;
     g_ui_seen = g_shot_gen;
-    if (!g_hooked && g_slot_addr && (g_text_calls % 17u) == 0u) {
-        unsigned int cur = rd(g_slot_addr);
-        /* 解析后应指向 libmpr（不在 libObj 映射范围内） */
-        if (cur && !(cur >= g_obj && cur < g_obj + 0x011fd054u)) {
-            g_orig_exif = (int (*)(unsigned int, unsigned int))cur;
-            mprotect_rw(g_slot_addr & ~0xFFFu, 0x1000u, 3);
-            *(volatile unsigned int *)g_slot_addr = (unsigned int)&exif_hook;
-            __asm__ volatile("dsb" ::: "memory");
-            __asm__ volatile("isb" ::: "memory");
-            g_hooked = 1;
-            Ls("capture hook late"); Lkh(" cur", cur); Lnl();
-        }
-    }
+    if ((g_text_calls % 17u) == 0u) exif_ensure_hook();   /* v2.7b */
     if ((g_text_calls % 31u) == 0u) poll_cmd();
     if ((g_text_calls % 97u) == 0u) cfg_refresh();
 #if SFX_BURST_EXPERIMENTAL
@@ -874,6 +863,58 @@ static void try_resolve_getprm(void)
 __attribute__((visibility("default")))
 int m3_sfx13_marker(void) { return 0x4d33012c; }
 
+
+/* ---------------- v2.7b：SetExifInfo 钩子持续重挂 ----------------
+ * 问题：GOT 槽首次真实调用时，动态链接器会把「已解析真身」写回槽位，覆盖我们的钩子
+ *   → 只有第一张照片有声音，之后钩子丢失。
+ * 修复：rcv 节拍（每 32 tick）+ 文本节拍（每 17 次）持续检查，发现槽位不是我们
+ *   就重新挂上；若槽位已是解析后的真身（不在 libObj 映射内），顺手更新 g_orig_exif。
+ * 安全：只写 GOT 槽（可写页已 mprotect），不改任何 .text；失败静默。 */
+#define SFX_RCV_GOT 0x0126d3e4u
+static int (*g_next_rcv2)(unsigned int, void **, int) = 0;
+static volatile unsigned int g_rcv_ticks2 = 0;
+static volatile unsigned int g_rehook_logs = 0;
+
+static void exif_ensure_hook(void)
+{
+    unsigned int cur;
+    if (!g_slot_addr || !in_seg(g_slot_addr, 4u)) return;
+    cur = rd(g_slot_addr);
+    if (!cur) return;
+    if (cur == (unsigned int)(unsigned long)&exif_hook) return;
+    /* 槽位已是真身（不在 libObj 映射范围）→ 更新原函数地址 */
+    if (!(cur >= g_obj && cur < g_obj + 0x011fd054u))
+        g_orig_exif = (int (*)(unsigned int, unsigned int))cur;
+    mprotect_rw(g_slot_addr & ~0xFFFu, 0x1000u, 3);
+    *(volatile unsigned int *)g_slot_addr = (unsigned int)&exif_hook;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+    g_hooked = 1;
+    if (g_rehook_logs < 12u) {
+        g_rehook_logs++;
+        Ls("exif rehook"); Lkh(" cur", cur); Lnl();
+    }
+}
+
+static int sfx_rcv_hook(unsigned int qid, void **msg_out, int timeout)
+{
+    g_rcv_ticks2++;
+    if ((g_rcv_ticks2 & 31u) == 0u) exif_ensure_hook();
+    return g_next_rcv2 ? g_next_rcv2(qid, msg_out, timeout) : -1;
+}
+
+static void install_rcv(void)
+{
+    unsigned int slot = g_obj + SFX_RCV_GOT;
+    if (!in_seg(slot, 4u)) { Ls("rcv slot unmap\n"); return; }
+    g_next_rcv2 = (int (*)(unsigned int, void **, int))rd(slot);
+    mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+    *(volatile unsigned int *)slot = (unsigned int)&sfx_rcv_hook;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+    Ls("rcv hook ok\n");
+}
+
 __attribute__((constructor)) static void ctor(void)
 {
     ensure_log();
@@ -978,6 +1019,7 @@ __attribute__((constructor)) static void ctor(void)
             Ls("exif hook now\n");
         }
     }
+    install_rcv();   /* v2.7b: rcv 节拍持续重挂 exif 钩 */
 #if SFX_BURST_EXPERIMENTAL
     g_msgid_slot = g_obj + MSG_GETID_GOT;
     Lkh("msgid slot", g_msgid_slot); Lkh("cur", rd(g_msgid_slot)); Lnl();
