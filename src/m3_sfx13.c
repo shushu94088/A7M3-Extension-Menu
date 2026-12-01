@@ -11,8 +11,8 @@
  *   - 试听：/tmp/jiritsu/sfx_cmd.txt = 'P' → 立即播放当前音效一次（菜单"试听"行写入）。
  *   - 选曲：/tmp/jiritsu/sounds/cur.txt（"builtin" = 内置合成测试音）。
  *     2026-11-30 SD 导入：cur.txt 令牌支持 SD 卡条目 "sd:<盘符>:<文件名>"
- *     （m3_tab7d 选曲写入；文件位于 SD 卡 <盘符>:\SFX\<文件名>，8.3 短名），
- *     播放时经 libInfraFsys 高层 Fsys_Open/Read/Close 只读取出 → WAV 走机内编码 / ADF 直通，
+ *     （m3_tab7d 选曲写入；文件位于 SD 卡 <盘符>:\SHUTTER_SFX\<文件名>），
+ *     播放时经 libInfraFsys pf2/TNtfs 只读取出 → WAV 走机内编码 / ADF 直通，
  *     复用既有 ADF 管线。SD 读取失败安全回退 custom_shutter.adf（fail-closed）。
  *
  * 触发点（v2.2-rollback，用户交付行为 = burst 改造前语义）：
@@ -60,16 +60,19 @@
 #define SFX_CMD_PATH     "/tmp/jiritsu/sfx_cmd.txt"
 #define ESHUT_PATH       "/tmp/jiritsu/eshut.txt"
 
-/* ---- SD 卡 SFX/ 只读取出（Fsys 高层 API：Fsys_Open/Read/Close，docs/29 §3.1 偏移） ----
- * 契约（libObj 调用点 + libInfraFsys 反汇编实证 2026-12-01）：
- *   Fsys_Open(path, &h, 1) 只读 → 0=成功；Fsys_Read(h, buf, len) → 字节数；Fsys_Close(h)
- *   Fsys_Stat(path, st)：0=成功，st[0..7]=大小(u64)。高层 API 内部自锁，调用方不加锁。
- * 路径每段强制 8.3（fsys_CreatePathInfo）→ SD 文件名须 8.3 短名（目录 SFX/ 亦 8.3）。
- * 不再触碰 PrFILE pf2/TNtfs 底层（死锁根因）；失败返回 0，回退本地音效（fail-closed）。 */
-#define FSYS_FOPEN       0x0001bfe5u   /* Fsys_Open（Thumb 位已含） */
-#define FSYS_FREAD       0x000185e9u   /* Fsys_Read */
-#define FSYS_FCLOSE      0x000183e9u   /* Fsys_Close */
-#define FSYS_FSTAT       0x0001a5a5u   /* Fsys_Stat */
+/* ---- SD 卡 SHUTTER_SFX/ 只读取出（libInfraFsys，A7M3 4.04 实测偏移 docs/29 §3.1） ----
+ * pf2 族（FAT32/exFAT 通用入口）+ TNtfs 族兜底（exFAT，m3_shutprobe 真机实证）。
+ * 参考 a7r3_shutter_sfx.c: load_sd_sound_into_adf / acquire_drive。 */
+#define FSYS_GET_DRV       0x00016b51u   /* fsys_GetDriveInfoFromPath */
+#define FSYS_GET_MUTEX     0x00016a71u   /* fsys_GetDeviceMutexId */
+#define FSYS_UNLOCK_DEV    0x00024dfdu   /* fsysDep_UnlockDevice */
+#define FSYS_SET_CONTEXT   0x00024f11u   /* fsysDep_SetContext */
+#define FSYS_PF2_FOPEN     0x0002ca7du
+#define FSYS_PF2_FREAD     0x0002cb29u
+#define FSYS_PF2_FCLOSE    0x0002c8f1u
+#define FSYS_TNTFS_FOPEN   0x0002a1d1u   /* fsysDepTNtfs_fopen(r0 忽略,path,mode) */
+#define FSYS_TNTFS_FREAD   0x0002a9d1u   /* fsysDepTNtfs_fread(fp,buf,len) */
+#define FSYS_TNTFS_FCLOSE  0x0002a221u
 
 /* ---- 连拍每帧快门声：ObjMsg 0x1003 消息钩常量（docs/15a/40 §2d） ---- *
  * ====== SFX_BURST_EXPERIMENTAL：burst 实验路总开关（编译期） ======
@@ -125,11 +128,17 @@ typedef void (*phyc_ctor_fn)(void *, unsigned int, unsigned int, int, unsigned i
 typedef void *(*phyc_getlog_fn)(void *);
 typedef void (*phyc_dtor_fn)(void *);
 
-/* libInfraFsys（SD 取出，docs/29 §3.1 偏移，值含 Thumb 位）：Fsys 高层 API */
-typedef int (*fsys_open_fn)(const char *, unsigned int *, unsigned int);
-typedef int (*fsys_fread_fn)(unsigned int, void *, int);
-typedef int (*fsys_fclose_fn)(unsigned int);
-typedef int (*fsys_fstat_fn)(const char *, void *);
+/* libInfraFsys（SD 取出，docs/29 §3.1 偏移，值含 Thumb 位） */
+typedef int (*fsys_get_drv_fn)(const char *, void **);
+typedef int (*fsys_mutex_fn)(void *);
+typedef void (*fsys_unlock_fn)(int);
+typedef int (*fsys_set_ctx_fn)(void *);
+typedef void *(*pf2_fopen_fn)(const char *, const char *);
+typedef unsigned int (*pf2_fread_fn)(void *, unsigned int, unsigned int, void *);
+typedef int (*pf2_fclose_fn)(void *);
+typedef void *(*tn_fopen_fn)(unsigned int, const char *, const char *);
+typedef int (*tn_fread_fn)(void *, void *, int);
+typedef int (*tn_fclose_fn)(void *);
 
 static int lfd = -1;
 static char mbuf[262144];
@@ -436,9 +445,10 @@ static unsigned gen_click(unsigned char *out, unsigned cap)
 }
 
 /* ---------------- SD 卡文件取出（只读，fail-closed） ----------------
- * 令牌 "sd:<盘符>:<文件名>" → 读 <盘符>:\SFX\<文件名> 原始字节到 buf。
- * Fsys_Stat 先验大小（0<sz<=cap）→ Fsys_Open/Read/Close 只读取出（高层 API 自锁）。
- * 任何一步失败返回 0，调用方回退 custom_shutter.adf（fail-closed，不影响本地音效）。 */
+ * 令牌 "sd:<盘符>:<文件名>" → 读 <盘符>:\SHUTTER_SFX\<文件名> 原始字节到 buf。
+ * 参考 a7r3: load_sd_sound_into_adf（pf2 优先，exFAT TNtfs 兜底）+ acquire_drive
+ * 安全语义（设备互斥锁 + 状态指针检查 + /dev/nflash 跳过）。任何一步失败返回 0，
+ * 调用方回退 custom_shutter.adf。 */
 static int sd_fsys_ok(void)
 {
     if (g_fsys) return 1;
@@ -451,45 +461,80 @@ static int sd_fsys_ok(void)
 
 static unsigned long sd_read_file(char drive, const char *fname, unsigned char *buf, unsigned long cap)
 {
-    char path[80];
-    unsigned int h = 0;
-    unsigned char st[64] __attribute__((aligned(8)));
-    unsigned long total = 0, sz;
-    unsigned int slo, shi;
-    int rc;
+    char root[4], path[80];
+    void *drv = 0;
+    int rc, mutex_id, got = 0;
+    unsigned long total = 0;
     unsigned k = 0;
     if (!sd_fsys_ok()) return 0;
     if (drive < 'A' || drive > 'Z') return 0;
-    /* 路径 "<盘符>:\SFX\<文件名>"（fsys_CreatePathInfo：每段 8.3，'/' 亦可） */
+    root[0] = drive; root[1] = ':'; root[2] = '\\'; root[3] = 0;
+    rc = ((fsys_get_drv_fn)(g_fsys + FSYS_GET_DRV))(root, &drv);
+    if (rc != 0 || !drv) { Ls("SD no drv\n"); return 0; }
+    if (!in_seg((unsigned int)drv, 0x1400u)) { Ls("SD drv unmap\n"); return 0; }
+    /* /dev/nflash = 内置 flash，跳过（acquire_drive 同款） */
+    if (in_seg((unsigned int)drv + 0x954u, 12u)) {
+        const char *dev = (const char *)drv + 0x954;
+        static const char nf[] = "/dev/nflash";
+        int i, hit = 1;
+        for (i = 0; i < 11; i++) if (dev[i] != nf[i]) { hit = 0; break; }
+        if (hit) { Ls("SD skip nflash\n"); return 0; }
+    }
+    mutex_id = ((fsys_mutex_fn)(g_fsys + FSYS_GET_MUTEX))((char *)drv + 0x954);
+    /* 状态指针检查（A7R3 布局 0x135c，M3 未反证；指针可读且错误位 → 拒绝） */
+    if (in_seg((unsigned int)drv + 0x135cu, 4u)) {
+        unsigned int sp = *(unsigned int *)((char *)drv + 0x135c);
+        if (sp && in_seg(sp, 4u) && ((*(unsigned int *)sp) & 0x140u) != 0u) {
+            Lkh("SD state bad", sp); Lnl();
+            ((fsys_unlock_fn)(g_fsys + FSYS_UNLOCK_DEV))(mutex_id);
+            return 0;
+        }
+    }
+    /* 路径 "<盘符>:\SHUTTER_SFX\<文件名>" */
     path[k++] = drive; path[k++] = ':'; path[k++] = '\\';
-    { const char *s = "SFX"; while (*s && k < 70u) path[k++] = *s++; }
+    { const char *s = "SHUTTER_SFX"; while (*s && k < 70u) path[k++] = *s++; }
     path[k++] = '\\';
     { unsigned i = 0; while (fname[i] && k < 78u) path[k++] = fname[i++]; }
     path[k] = 0;
-    /* Fsys_Stat：statbuf[0..7] = u64 大小（libObj 调用点实证） */
-    { unsigned i = 0; for (; i < sizeof(st); i++) st[i] = 0; }
-    rc = ((fsys_fstat_fn)(g_fsys + FSYS_FSTAT))(path, st);
-    if (rc != 0) { Ls("SD stat fail\n"); return 0; }
-    slo = *(unsigned int *)st;
-    shi = *(unsigned int *)(st + 4);
-    sz = (unsigned long)slo;
-    if (shi != 0u || slo == 0u || sz > cap) { Ls("SD size bad\n"); return 0; }
-    rc = ((fsys_open_fn)(g_fsys + FSYS_FOPEN))(path, &h, 1u);   /* flags=1 只读 */
-    if (rc != 0 || !h) { Ls("SD open fail\n"); return 0; }
-    while (total < sz) {
-        int n = ((fsys_fread_fn)(g_fsys + FSYS_FREAD))(h, buf + total, (int)(sz - total));
-        if (n <= 0) break;
-        total += (unsigned long)n;
+    {
+        /* pf2 族（FAT 通用）：set_ctx → fopen/fread/fclose */
+        void *ctx = in_seg((unsigned int)drv + 0x250u, 4u)
+                    ? *(void *const *)((const char *)drv + 0x250) : 0;
+        void *fp = 0;
+        if (ctx) ((fsys_set_ctx_fn)(g_fsys + FSYS_SET_CONTEXT))(ctx);
+        fp = ((pf2_fopen_fn)(g_fsys + FSYS_PF2_FOPEN))(path, "r");
+        if (fp) {
+            while (total < cap) {
+                unsigned int n = ((pf2_fread_fn)(g_fsys + FSYS_PF2_FREAD))(buf + total, 1u,
+                                                                          (unsigned int)(cap - total), fp);
+                if (n == 0u) break;
+                total += n;
+            }
+            ((pf2_fclose_fn)(g_fsys + FSYS_PF2_FCLOSE))(fp);
+            got = 1;
+        } else {
+            /* TNtfs 族兜底（exFAT，m3_shutprobe 真机实证：t_fopen(r0 忽略)） */
+            void *tfp = ((tn_fopen_fn)(g_fsys + FSYS_TNTFS_FOPEN))(0u, path, "r");
+            if (tfp) {
+                while (total < cap) {
+                    int n = ((tn_fread_fn)(g_fsys + FSYS_TNTFS_FREAD))(tfp, buf + total,
+                                                                       (int)(cap - total));
+                    if (n <= 0) break;
+                    total += (unsigned long)n;
+                }
+                ((tn_fclose_fn)(g_fsys + FSYS_TNTFS_FCLOSE))(tfp);
+                got = 1;
+            }
+        }
     }
-    ((fsys_fclose_fn)(g_fsys + FSYS_FCLOSE))(h);
-    if (total != sz) { Ls("SD short read\n"); return 0; }
-    Ls("SD read '"); Ls(path); Lkd(" n", (unsigned int)total); Lnl();
+    ((fsys_unlock_fn)(g_fsys + FSYS_UNLOCK_DEV))(mutex_id);
+    Ls("SD read '"); Ls(path); Lkd(" n", (unsigned int)total); Lkd(" ok", (unsigned)got); Lnl();
     return total;
 }
 
 /* 读 /tmp/jiritsu/sounds/cur.txt 选曲；"builtin" → 返回 0（走 gen_click 合成内置音）。
  * 支持 .adf（原始 ADF 块直通）与 .wav（机内编码，参考仓库 encode_wav_to_adf 移植）。
- * SD 条目令牌 "sd:<盘符>:<文件名>" → SD 卡 <盘符>:\SFX\ 取出后同管线。 */
+ * SD 条目令牌 "sd:<盘符>:<文件名>" → SD 卡 <盘符>:\SHUTTER_SFX\ 取出后同管线。 */
 static unsigned char g_wav_raw[WAV_RAW_CAP];
 static unsigned load_adf(unsigned char *out, unsigned cap)
 {
@@ -579,7 +624,6 @@ static void apply_volume(void)
 static void play(const char *src, long d)
 {
     if (!g_ready) return;
-    if (g_sfx_mode == 0u) { Ls("PLAY off\n"); return; }
     if (!cas_try(&g_play_busy)) { Ls("PLAY busy drop src="); Ls(src); Lnl(); return; }
     apply_volume();
     {
@@ -601,6 +645,7 @@ static void poll_cmd(void)
     m3_read(fd, &b, 1);
     m3_close(fd);
     if (b != 'P') return;
+    cfg_refresh();   /* v2.7: 试听前刷新配置（不再依赖菜单文本节拍） */
     Ls("PREVIEW\n");
     play("preview", 0);
     fd = m3_open(SFX_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
@@ -915,10 +960,24 @@ __attribute__((constructor)) static void ctor(void)
     }
     g_ready = 1;
     Ls("cfg mode="); Ld2(g_sfx_mode); Ls(" vol="); Ld2(g_vol_level); Lnl();
-    play("init", 0);
+    if (g_sfx_mode != 0u) play("init", 0);   /* v2.7: 关闭模式注入时不发声 */
 
     g_slot_addr = g_obj + 0x0126b4f4u;
     Lkh("exif slot", g_slot_addr); Lkh("cur", rd(g_slot_addr)); Lnl();
+    /* v2.7: 立即挂 SetExifInfo 钩。旧版懒挂载要求 GOT 已解析 + 文本节拍，实测实拍时
+     * 往往一次都没挂上 → 快门音效完全没触发。PLT 桩也可安全透传（首次调用完成惰性绑定）。 */
+    if (in_seg(g_slot_addr, 4u)) {
+        unsigned int cur = rd(g_slot_addr);
+        if (cur) {
+            g_orig_exif = (int (*)(unsigned, unsigned))cur;
+            mprotect_rw(g_slot_addr & ~0xFFFu, 0x1000u, 3);
+            *(volatile unsigned int *)g_slot_addr = (unsigned int)&exif_hook;
+            __asm__ volatile("dsb" ::: "memory");
+            __asm__ volatile("isb" ::: "memory");
+            g_hooked = 1;
+            Ls("exif hook now\n");
+        }
+    }
 #if SFX_BURST_EXPERIMENTAL
     g_msgid_slot = g_obj + MSG_GETID_GOT;
     Lkh("msgid slot", g_msgid_slot); Lkh("cur", rd(g_msgid_slot)); Lnl();
