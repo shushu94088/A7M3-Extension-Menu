@@ -406,3 +406,40 @@ A7R3 路由钩原型 `int (self, unsigned widget_id, unsigned *out_master_id)` �
 > 合规声明：全部结论来自对本地官方固件库/镜像的**只读**静态分析；未连接相机、未写入任何
 > 设备。任何钩子实施前必须通过 §5 探针清单第 1 项的 fail-closed 核对，并遵守
 > 「零 flash 写入、零 .text 修改」红线。
+
+---
+
+## 附录：2026-12-01 真机 LR 打点结果（m3_dualprobe，只读）
+
+运行时基址：libObj=0x0606d000，viewUnified2=0x14f89000。
+
+### ResourceLayoutParser 返回点（原「待确认」）→ **已确认**
+
+- 实测 getResID 调用点 LR = `0x0662260f` = **libObj + 0x5b560f**
+- 即 docs 候选 **`LIBOBJ_PARSER_CALL_RET = 0x005b560e`** 命中（LR = call 后地址，+1 Thumb）
+- 该点返回的资源 id 样本：`0x02036002 / 0x0200c017 / 0x02008016 / 0x0207c00c / 0x02032018 / 0x02032004 / 0x0207c02d / 0x0207c035`
+
+### Gate1 返回点（原「12 候选待确认」）→ **缩小到 2 个**
+
+实测 GetLayoutMode（vu2+0x8e5a34 GOT）调用点 LR（相对 vu2 基址）：
+
+| LR 偏移 | 次数 | 入参 dev | 备注 |
+|---|---|---|---|
+| `0x1b8f7b` | 8 | 0 | **命中 docs 候选 0x1b8f7a** |
+| `0x1b8fa7` | 8 | 0 | **命中 docs 候选 0x1b8fa6** |
+| `0x1bc5b7` | 95 | 0 | 高频，ViewStlrec 区 |
+| `0x1bc5d5` | 95 | 0 | 高频，ViewStlrec 区 |
+| `0x1b9111` | 12 | 0 | ViewStlrec 区 |
+| `0x1f6e85` | 3 | 2 | mode=2 专用 |
+| `0x1f7c5f` | 3 | 2 | mode=2 专用 |
+| `0x1f83ad` | 9 | 2 | mode=2 专用 |
+| `0x1fa615` | 4 | 2 | mode=2 专用 |
+
+另有 0x1b8e35/0x1b8e81/0x1b8f7b/0x1b8fa7/0x1b9191/0x1b9392f/0x1b44c1d/0x1b44105/0x1b52cdf/0x1b5ca19 等 dev=0 调用点（n=3~135）。
+
+### 仍未定位
+
+- **Level 视图路由槽**：`getLayoutMasterWidgetID` 虚槽（运行时 vtable 实例地址）——需要下一轮只读 RTTI/vtable 扫描探针。
+- Gate1 的两个候选（0x1b8f7a / 0x1b8fa6）需反汇编确认哪个是 layoutmode==4/5 判定分支的调用点。
+
+> 探针：`a7m3/ram_ext_m3/src/m3_dualprobe.c`（只读；钩 getResID / GetLayoutMode GOT，记录 LR+返回值；命令 R/D 走 `/tmp/jiritsu/dualprobe_cmd.txt`）。
