@@ -443,3 +443,28 @@ A7R3 路由钩原型 `int (self, unsigned widget_id, unsigned *out_master_id)` �
 - Gate1 的两个候选（0x1b8f7a / 0x1b8fa6）需反汇编确认哪个是 layoutmode==4/5 判定分支的调用点。
 
 > 探针：`a7m3/ram_ext_m3/src/m3_dualprobe.c`（只读；钩 getResID / GetLayoutMode GOT，记录 LR+返回值；命令 R/D 走 `/tmp/jiritsu/dualprobe_cmd.txt`）。
+
+### Level 路由槽（原「待定位」）→ **已定位（静态+真机交叉验证）**
+
+静态反解 viewUnified2.so（RTTI/vtable + 重定位表）结果：
+
+- 类 **`LG_viewstlrec::MyLayoutGroupConverter`**（拍摄视图布局转换器）：
+  - typeinfo @ 文件 VA `0x8771e8`
+  - **vtable @ 文件 VA `0x8771d0` → 运行时 `vu2 + 0x8771d0`**
+  - **槽位 index 93**（基类 `ux::wgtlay::LayoutConverter::getLayoutMasterWidgetID` 在
+    LayoutGroupConverter vtable 中的固定序号，已用 5 个同类子类交叉验证：
+    beautyeffect / ftpsettingtransfer / artfilter / caution / dummyblack 均为 idx=93）
+  - **路由槽 VA = `vu2 + 0x877344`**，重定位 `R_ARM_ABS32 → libObj+0x5bab27`
+- 真机 route 探针（`m3_routeprobe`）验证：
+  - 5 处候选槽运行时值均为 `libObj+0x5bab27`（MATCH_GLMWID）
+  - 工厂捕获到实例：`LG_viewsinglepb::MyLayoutGroupConverter` vt=`vu2+0x878528`、
+    `LG_viewsettingmenu::MyLayoutGroupConverter` vt=`vu2+0x878b50`（类名经静态 RTTI 解码确认）
+- 全量 `getLayoutMasterWidgetID` ABS32 重定位槽（20 处）：
+  `0x872f04 / 0x873ed4 / 0x8741e4 / 0x8745bc / 0x875604 / 0x87590c / 0x875ce4 /
+   0x87603c / 0x876424 / 0x87674c / 0x876d34 / 0x877344 / 0x87869c / 0x8794c4 /
+   0x8799f4 / 0x879db4 / 0x87a0c4 / 0x87a3cc / 0x87a6f4 / 0x87acc4`
+  （即 20 个 LayoutGroupConverter 子类共用一个基类 thunk，Level 槽为 `0x877344`）
+
+**下一步实现**：在 `dualhud` 里对 `vu2+0x877344` 装载 trampoline——
+调原 thunk 后，仅当处于 Level 视图（Gate1）时把返回的 master widget id 换成直方图
+widget id（需再用一轮探针确认 level/hist 两个 widget id 的数值映射）。
