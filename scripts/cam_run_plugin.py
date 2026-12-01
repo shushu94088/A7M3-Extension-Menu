@@ -96,6 +96,7 @@ CMD = (
 
 
 def write_file(j, path, data):
+    # jiritsu select+write（已验证 30KB 可写）
     st, _ = j.jiritsu(15, b'\0' + path.encode() + b'\0')
     if st != 0:
         return ('select', st)

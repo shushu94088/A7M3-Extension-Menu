@@ -1,9 +1,8 @@
 echo "== tmp_bt mount =="
 grep ' /tmp_bt ' /proc/mounts
-if ! grep -q ' /tmp_bt .*tmpfs' /proc/mounts; then
-  echo "tmp_bt tmpfs not mounted -> mounting"
-  mount -t tmpfs -o size=1024k none /tmp_bt 2>/dev/null || echo "(mount failed - may already be read-only)"
-fi
+if [ ! -d /tmp_bt ]; then
+  echo "tmp_bt missing -> mounting tmpfs"
+  mount -t tmpfs -o size=1024k none /tmp_bt
 fi
 echo "== install dual_hud_payload.bin =="
 cp /tmp/jiritsu/dual_hud_payload.bin /tmp_bt/dual_hud_payload.bin

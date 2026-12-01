@@ -820,7 +820,12 @@ static int rcv_hook(unsigned int qid, void **msg_out, int timeout)
 {
     int rc = g_next_rcv ? g_next_rcv(qid, msg_out, timeout) : -1;
     beat(SRC_RCV);
-    if (g_dirty) { g_dirty = 0; service(); }   /* rcv 是消息循环上下文，绘制相对安全 */
+    if (g_dirty) {
+        g_dirty = 0;
+        /* v1.3: fb 直绘与合成器竞争导致闪烁 → 禁用绘制（菜单/配置保留，遮罩暂不生效）。
+         * 真正方案需要持久叠加层（WidgetSystem/GEN_CacheInsImg，docs/40 P-31）。
+        service(); */
+    }
     return rc;
 }
 

@@ -183,3 +183,64 @@ v2 日志实证两个根因：
   填充 g_cnt_txt（与实证工作的第 8 行 do_rescan→ID_SCAN 同构）。
 - 构建冒烟：ARM DYN、零 NEEDED/TEXTREL/UND。
 - **教训**：原生单页行数上限 6 是硬约束（6+6 已验、6+7 裁行）；新增行分页必须 ≤6/页。
+
+## 九、补记：SD 卡快门声导入（2026-11-30 交付）
+
+> **⚠️ 2026-12-01 更新（本节 PrFILE 路线已废弃）**：真机实证 PrFILE 底层调用会死锁
+> （设备互斥锁/状态指针问题，无论哪个线程）。扫描与取出已全部改走 **Fsys 高层 API**
+> （`Fsys_FindFirst/FindNext` 枚举 + `Fsys_Open/Read/Close` 读取，内部自锁、调用方
+> 不加锁），目录名改 8.3：`SFX/`（音效）+ `LUTS/`（LUT）；SD 文件名也须 8.3 短名
+> （扫描期过滤，只列可读条目）。下方 9.1/9.2 仅作历史记录保留，不再是现行实现。
+
+用户把 `.wav`/`.adf` 放 SD 卡 `SHUTTER_SFX/` 目录 → 菜单「刷新音效列表」扫描 → 与
+`/tmp/jiritsu/sounds/` 合并到同一列表（SD 条目显示名带 `[SD]` 来源标注）→ 选曲 →
+SD `.wav` 机内编码 / `.adf` 直通 → 既有 ADF 管线播放。
+
+### 9.1 SD 扫描/取出（libInfraFsys 底层，A7M3 4.04 偏移）
+
+原厂 `Fsys_FindFirst` 拒绝 8.3 以外目录名（`SHUTTER_SFX` 11 字符，docs/34 §4.5）→
+绕开高层 API 直接走 PrFILE 底层（A7R3 `a7r3_shutter_sfx.c` 同路线）：
+
+| API | 偏移（libInfraFsys，docs/29 §3.1 实测） | 用途 |
+|---|---|---|
+| `Fsys_GetMountDrives` | `0x17dd1` | 盘符位掩码（0 → 回退 0x7） |
+| `fsys_GetDriveInfoFromPath` | `0x16b51` | `"X:\"` → drv 结构 |
+| `fsys_GetDeviceMutexId` / `fsysDep_UnlockDevice` | `0x16a71` / `0x24dfd` | 设备互斥锁（成对加/解） |
+| `PrFILE_fsfirst` / `PrFILE_fsnext` | `0x203a1` / `0x20595` | `X:\SHUTTER_SFX\*` 长名枚举（find_info 0x900B ≥ 0x828B） |
+| `fsysDepTNtfs_fsfirst/fsnext` | `0x2a599` / `0x2a7b1` | exFAT 兜底枚举（m3_shutprobe 真机实证） |
+| `fsysDep_SetContext` + `pf2_fopen/fread/fclose` | `0x24f11` / `0x2ca7d`/`0x2cb29`/`0x2c8f1` | FAT 文件取出 |
+| `fsysDepTNtfs_fopen/fread/fclose` | `0x2a1d1`/`0x2a9d1`/`0x2a221` | exFAT 文件取出兜底 |
+
+安全语义（`acquire_drive` 移植 + fail-closed）：设备互斥锁成对；状态指针
+`*(drv+0x135c)` 可读且 `&0x140` 错误位 → 拒绝该盘；`/dev/nflash` 设备名 → 跳过
+（内置 flash 非 SD）；扫描前清 `drv+0x254`（PrFILE 1 条目缓存，防换卡重扫脏回放，
+a7r3:1060）；`libInfraFsys` 未映射 / get_drv 失败 / 文件读 0 字节 → 静默跳过，
+本地音效列表与既有播放不受影响（无卡可用）。
+
+### 9.2 选曲契约（cur.txt 令牌扩展，向后兼容）
+
+- `builtin` = 内置合成测试音（原样）；
+- `<文件名>` = `/tmp/jiritsu/sounds/<文件名>`（旧格式，原样）；
+- `sd:<盘符>:<文件名>` = SD 卡 `<盘符>:\SHUTTER_SFX\<文件名>`（新）。
+  播放侧 `m3_sfx13.load_adf` 解析该令牌经 pf2/TNtfs 只读取出原始字节 → RIFF 头
+  判定 → `m3_encode_wav_to_adf` 机内编码（.wav）或原始 ADF 块直通（.adf）→ 复用
+  既有 DMM/ADF 注册与播放管线。SD 取出失败安全回退 `custom_shutter.adf`。
+
+### 9.3 菜单与列表
+
+- 行 8 文案更正：「刷新SD卡音效列表」→「刷新音效列表」（原名不准确——本地目录同样在扫），
+  行说明补「支持SD卡 SHUTTER_SFX/ 目录」；
+- `do_rescan` = 本地 getdents64 枚举 + SD `PrFILE` 枚举合并（`g_snames` 显示名 +
+  `g_stok` cur.txt 令牌分列）；
+- 行 6 选项恒建满 17 槽（A7R3「静态槽表 + isDisableVal 空槽隐藏」同款）：`mgr_dis2_hook`
+  对 `val > g_nsnd` 置 disable 引擎不画空槽，扫描后音效数变化无需重建节点（doc 31 红线：
+  回调里不改 count/children）。
+
+### 9.4 红线与构建
+
+纯 RAM、零 .text、freestanding、fail-closed 全保持：SD 代码全部为插件内逻辑 +
+libInfraFsys 已加载符号的偏移直调，不新增 UND。构建冒烟（`build_sfx13.sh` +
+`build_tab7d.sh` + 全量 readelf 复核）：ARM DYN、零 NEEDED/TEXTREL、UND 仅
+`__aeabi_*`（m3_sfx13：`__aeabi_uidivmod`；m3_tab7d：零 UND）——**通过**。
+打包：build → `release/a7m3_ext_menu_v2/plugins/` + 便携包 `plugins/` 同步，便携
+zip 重建后 `release/verify_zip_so.py` 四处 SHA256 门禁（build==release==pkg==zip）。

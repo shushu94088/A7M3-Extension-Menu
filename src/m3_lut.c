@@ -35,6 +35,7 @@
 #define N_TABLES      3u
 #define LUT_DIR       "/tmp/jiritsu/luts"
 #define LUT_CMD_PATH  "/tmp/jiritsu/lut_cmd.txt"
+#define LUT_CUR_PATH  "/tmp/jiritsu/lut_cur.txt"   /* 上次应用令牌（本地名 或 "sd:<盘符>:<名>" 或 "R"） */
 #define ORIG_PATH     "/tmp/jiritsu/luts/originals.bin"
 #define GOT_RCV       0x0126d3e4u
 
@@ -274,23 +275,122 @@ static int ends_bin(const char *n)
     return l > 4 && n[l - 4] == '.' && (n[l - 3] | 0x20) == 'b' && (n[l - 2] | 0x20) == 'i' && (n[l - 1] | 0x20) == 'n';
 }
 
-static void do_apply_name(const char *name)
+/* ---------------- SD 卡 LUTS/ 只读取出（Fsys 高层 API：Fsys_Open/Read/Close） ----------------
+ * 契约（libObj 调用点 + libInfraFsys 反汇编实证 2026-12-01；偏移 docs/29 §3.1）：
+ *   int Fsys_Open(const char *path, unsigned int *out_handle, unsigned int flags);
+ *        flags=1 只读；返回 0=成功，handle 经出参回填
+ *   int Fsys_Read(unsigned int handle, void *buf, int len) → 读到字节数
+ *   int Fsys_Close(unsigned int handle)
+ *   int Fsys_Stat(const char *path, void *statbuf)：0=成功，statbuf[0..7]=大小(u64)
+ * 路径 "X:\LUTS\<名>" 每段强制 8.3（fsys_CreatePathInfo）→ SD 文件名须 8.3 短名
+ * （m3_tab7d 扫描期已过滤，此处再验一层）。
+ * 不再触碰 PrFILE pf2/TNtfs 底层（死锁根因）；高层 API 内部自锁，调用方不加锁。
+ * 任一步失败返回 0（fail-closed），调用方据此不改当前 LUT 状态。
+ * 仅在 rcv 链节拍（非 UI 线程）被调用，与扫描同节拍。 */
+#define FSYS_FOPEN       0x0001bfe5u   /* Fsys_Open（Thumb 位已含） */
+#define FSYS_FREAD       0x000185e9u   /* Fsys_Read */
+#define FSYS_FCLOSE      0x000183e9u   /* Fsys_Close */
+#define FSYS_FSTAT       0x0001a5a5u   /* Fsys_Stat */
+
+typedef int (*fsys_open_fn)(const char *, unsigned int *, unsigned int);
+typedef int (*fsys_fread_fn)(unsigned int, void *, int);
+typedef int (*fsys_fclose_fn)(unsigned int);
+typedef int (*fsys_fstat_fn)(const char *, void *);
+
+static unsigned int g_fsys = 0;
+static int g_fsys_tried = 0;
+
+static int sd_fsys_ok(void)
 {
-    char path[96];
+    if (g_fsys) return 1;
+    if (g_fsys_tried) return 0;
+    g_fsys_tried = 1;
+    g_fsys = find_base("libInfraFsys.so");
+    Lkh("fsys", g_fsys); Lnl();
+    return g_fsys != 0u;
+}
+
+/* 令牌 "sd:<盘符>:<文件名>" → 读 <盘符>:\LUTS\<文件名> 原始字节到 buf（cap=3840）。
+ * Fsys_Stat 先验大小（限 1280/3840，防截断误用）→ Fsys_Open/Read/Close 只读取出。
+ * 任一步失败返回 0；调用方据此不改当前 LUT 状态（fail-closed）。 */
+static unsigned long sd_read_file(char drive, const char *fname, unsigned char *buf, unsigned long cap)
+{
+    char path[80];
+    unsigned int h = 0;
+    unsigned char st[64] __attribute__((aligned(8)));
+    unsigned long total = 0, sz;
+    unsigned int slo, shi;
+    int rc;
     unsigned k = 0;
-    const char *pre = LUT_DIR "/";
-    unsigned long n;
-    while (*pre) path[k++] = *pre++;
-    while (*name && k < 90u) path[k++] = *name++;
+    if (!sd_fsys_ok()) return 0;
+    if (drive < 'A' || drive > 'Z') return 0;
+    /* 路径 "<盘符>:\LUTS\<文件名>"（fsys_CreatePathInfo：每段 8.3、'*' 不许在中段） */
+    path[k++] = drive; path[k++] = ':'; path[k++] = '\\';
+    { const char *s = "LUTS"; while (*s && k < 70u) path[k++] = *s++; }
+    path[k++] = '\\';
+    { unsigned i = 0; while (fname[i] && k < 78u) path[k++] = fname[i++]; }
     path[k] = 0;
-    n = read_all(path, (char *)g_cand, sizeof(g_cand));
+    /* Fsys_Stat：statbuf[0..7] = u64 大小（libObj 调用点实证） */
+    { unsigned i = 0; for (; i < sizeof(st); i++) st[i] = 0; }
+    rc = ((fsys_fstat_fn)(g_fsys + FSYS_FSTAT))(path, st);
+    if (rc != 0) { Ls("SD lut stat fail\n"); return 0; }
+    slo = *(unsigned int *)st;
+    shi = *(unsigned int *)(st + 4);
+    sz = (unsigned long)slo;
+    if (shi != 0u || (sz != LUT_BYTES && sz != N_TABLES * LUT_BYTES)) {
+        Ls("SD lut size bad"); Lkv(" sz", slo); Lnl();
+        return 0;
+    }
+    if (sz > cap) return 0;
+    rc = ((fsys_open_fn)(g_fsys + FSYS_FOPEN))(path, &h, 1u);   /* flags=1 只读 */
+    if (rc != 0 || !h) { Ls("SD lut open fail\n"); return 0; }
+    while (total < sz) {
+        int n = ((fsys_fread_fn)(g_fsys + FSYS_FREAD))(h, buf + total, (int)(sz - total));
+        if (n <= 0) break;
+        total += (unsigned long)n;
+    }
+    ((fsys_fclose_fn)(g_fsys + FSYS_FCLOSE))(h);
+    if (total != sz) { Ls("SD lut short read\n"); return 0; }
+    Ls("SD lut read '"); Ls(path); Lkv(" n", (unsigned int)total); Lnl();
+    return total;
+}
+
+/* 应用一张 LUT。name 带 "sd:" 前缀 → 从 SD 卡 <盘符>:\LUTS\<名> 按需读取（不落 /tmp/jiritsu）；
+ * 否则读本地 /tmp/jiritsu/luts/<名>。返回 0=成功；任何失败返回非 0 且不改当前 LUT 状态（fail-closed）。 */
+static int do_apply_name(const char *name)
+{
+    unsigned long n;
+    if (name[0] == 's' && name[1] == 'd' && name[2] == ':' && name[4] == ':') {
+        /* sd:<盘符>:<文件名> → SD 卡 LUTS/ 目录，一次只读 ≤3840B */
+        n = sd_read_file(name[3], name + 5, g_cand, sizeof(g_cand));
+    } else {
+        char path[96];
+        unsigned k = 0;
+        const char *pre = LUT_DIR "/";
+        while (*pre) path[k++] = *pre++;
+        while (*name && k < 90u) path[k++] = *name++;
+        path[k] = 0;
+        n = read_all(path, (char *)g_cand, sizeof(g_cand));
+    }
     if (n == 3u * LUT_BYTES) {
-        apply_candidate(g_cand, 3u);
+        return apply_candidate(g_cand, 3u);
     } else if (n == LUT_BYTES) {
-        apply_candidate(g_cand, 1u);   /* 仅预览表 */
+        return apply_candidate(g_cand, 1u);   /* 仅预览表 */
     } else {
         Ls("LUT file size bad"); Lkv(" n", (unsigned)n); Lnl();
+        return -1;
     }
+}
+
+/* 记录上次应用令牌（本地名 / "sd:<盘符>:<名>" / "R"），供开机 auto_replay 重放（含 SD 条目）。
+ * 单个 ~50B 固定文件，非按 LUT 增长，不占 /tmp/jiritsu 实质空间。 */
+static void write_lut_cur(const char *s)
+{
+    int fd = m3_open(LUT_CUR_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
+    if (fd < 0) { Ls("lut_cur write fail\n"); return; }
+    if (s && s[0]) { unsigned long l = slen(s); if (l > 55u) l = 55u; m3_write(fd, s, l); }
+    else m3_write(fd, "R", 1);
+    m3_close(fd);
 }
 
 static void handle_cmd(const char *buf, long n)
@@ -301,15 +401,19 @@ static void handle_cmd(const char *buf, long n)
     Ls("LUT cmd recv "); Lc(buf[i]); Lnl();
     if (buf[i] == 'R') {
         restore_all();
+        write_lut_cur(0);        /* 记 "R"：开机重放保持原厂 */
         return;
     }
     if (buf[i] == 'L' && i + 2 < n && buf[i + 1] == ' ') {
-        char name[44];
+        char name[56];
         unsigned k = 0;
         i += 2;
-        while (i < n && buf[i] != '\n' && buf[i] != '\r' && k < 43u) name[k++] = buf[i++];
+        while (i < n && buf[i] != '\n' && buf[i] != '\r' && k < 55u) name[k++] = buf[i++];
         name[k] = 0;
-        if (k) do_apply_name(name);
+        if (k) {
+            do_apply_name(name);   /* fail-closed：失败不改当前 LUT */
+            write_lut_cur(name);   /* 记令牌（本地名 或 sd:<盘符>:<名>）供开机重放 */
+        }
     }
 }
 
@@ -383,10 +487,20 @@ static void auto_replay(void)
 {
     struct m3_cfg c;
     unsigned int v;
-    char b[48];
+    char b[56];
     unsigned long n;
+    /* 优先：令牌文件（本地名 或 "sd:<盘符>:<名>" 或 "R"）——支持 SD 条目开机重放。
+     * do_apply_name 本身 fail-closed：SD 缺卡/读失败不改当前（原厂）状态。 */
+    n = read_all(LUT_CUR_PATH, b, sizeof(b) - 1u);
+    if (n > 0) {
+        b[n] = 0;
+        while (n > 0 && (b[n - 1] == '\n' || b[n - 1] == '\r' || b[n - 1] == ' ')) b[--n] = 0;
+        if (n > 0 && b[0] == 'R') { Ls("LUT replay off\n"); return; }
+        if (n > 0) { Ls("LUT auto-replay token\n"); do_apply_name(b); return; }
+    }
+    /* 旧格式/无令牌文件：cfg 序号 → 本地 luts/ 第 v-1 个（与 tab7d 本地扫描同序，fail-closed） */
     (void)m3_cfg_load(&c);
-    v = c.b[M3_CFGIDX_LUT] % 10u;
+    v = c.b[M3_CFGIDX_LUT] % 17u;   /* 0=关 1..16=luts/ 第 v-1 个 */
     if (v == 0u) return;
     /* 序号 → luts/ 目录第 v-1 个 .bin（与 tab7d 扫描同序） */
     {
@@ -407,7 +521,7 @@ static void auto_replay(void)
                     !(name[0] == 'o' && name[1] == 'r' && name[2] == 'i')) { /* 跳过 originals.bin */
                     if (cnt == v - 1u) {
                         unsigned k = 0;
-                        while (name[k] && k < 43u) { b[k] = name[k]; k++; }
+                        while (name[k] && k < 55u) { b[k] = name[k]; k++; }
                         b[k] = 0;
                         n = k + 1u;
                         break;

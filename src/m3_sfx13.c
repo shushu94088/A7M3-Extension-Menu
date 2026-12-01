@@ -10,6 +10,10 @@
  *     （A7R3 g_vol_bytes 同值；变化时热更新，不重启播放通道）。
  *   - 试听：/tmp/jiritsu/sfx_cmd.txt = 'P' → 立即播放当前音效一次（菜单"试听"行写入）。
  *   - 选曲：/tmp/jiritsu/sounds/cur.txt（"builtin" = 内置合成测试音）。
+ *     2026-11-30 SD 导入：cur.txt 令牌支持 SD 卡条目 "sd:<盘符>:<文件名>"
+ *     （m3_tab7d 选曲写入；文件位于 SD 卡 <盘符>:\SFX\<文件名>，8.3 短名），
+ *     播放时经 libInfraFsys 高层 Fsys_Open/Read/Close 只读取出 → WAV 走机内编码 / ADF 直通，
+ *     复用既有 ADF 管线。SD 读取失败安全回退 custom_shutter.adf（fail-closed）。
  *
  * 触发点（v2.2-rollback，用户交付行为 = burst 改造前语义）：
  *   MprIf::SetExifInfo GOT 槽（libObj+0x126b4f4）懒挂载 + **1.5s 簇内去重**
@@ -55,6 +59,17 @@
 #define TEXT_GOT         0x8e5ae8u
 #define SFX_CMD_PATH     "/tmp/jiritsu/sfx_cmd.txt"
 #define ESHUT_PATH       "/tmp/jiritsu/eshut.txt"
+
+/* ---- SD 卡 SFX/ 只读取出（Fsys 高层 API：Fsys_Open/Read/Close，docs/29 §3.1 偏移） ----
+ * 契约（libObj 调用点 + libInfraFsys 反汇编实证 2026-12-01）：
+ *   Fsys_Open(path, &h, 1) 只读 → 0=成功；Fsys_Read(h, buf, len) → 字节数；Fsys_Close(h)
+ *   Fsys_Stat(path, st)：0=成功，st[0..7]=大小(u64)。高层 API 内部自锁，调用方不加锁。
+ * 路径每段强制 8.3（fsys_CreatePathInfo）→ SD 文件名须 8.3 短名（目录 SFX/ 亦 8.3）。
+ * 不再触碰 PrFILE pf2/TNtfs 底层（死锁根因）；失败返回 0，回退本地音效（fail-closed）。 */
+#define FSYS_FOPEN       0x0001bfe5u   /* Fsys_Open（Thumb 位已含） */
+#define FSYS_FREAD       0x000185e9u   /* Fsys_Read */
+#define FSYS_FCLOSE      0x000183e9u   /* Fsys_Close */
+#define FSYS_FSTAT       0x0001a5a5u   /* Fsys_Stat */
 
 /* ---- 连拍每帧快门声：ObjMsg 0x1003 消息钩常量（docs/15a/40 §2d） ---- *
  * ====== SFX_BURST_EXPERIMENTAL：burst 实验路总开关（编译期） ======
@@ -110,6 +125,12 @@ typedef void (*phyc_ctor_fn)(void *, unsigned int, unsigned int, int, unsigned i
 typedef void *(*phyc_getlog_fn)(void *);
 typedef void (*phyc_dtor_fn)(void *);
 
+/* libInfraFsys（SD 取出，docs/29 §3.1 偏移，值含 Thumb 位）：Fsys 高层 API */
+typedef int (*fsys_open_fn)(const char *, unsigned int *, unsigned int);
+typedef int (*fsys_fread_fn)(unsigned int, void *, int);
+typedef int (*fsys_fclose_fn)(unsigned int);
+typedef int (*fsys_fstat_fn)(const char *, void *);
+
 static int lfd = -1;
 static char mbuf[262144];
 struct mrange { unsigned int start, end; };
@@ -137,6 +158,9 @@ static volatile unsigned int g_slot_addr = 0;
 static volatile unsigned int g_shots = 0;
 static volatile unsigned int g_shot_gen = 0, g_ui_seen = 0, g_mode_skip = 0;
 static void (*g_real_st)(void *, unsigned) = 0;
+
+static unsigned int g_fsys = 0;   /* libInfraFsys 基址（懒解析，SD 选曲才需要） */
+static int g_fsys_tried = 0;
 
 static volatile int g_play_busy = 0;
 /* v2.2-rollback：1.5s 簇内去重基准（burst 改造前的唯一去重，真机"正常"行为） */
@@ -411,17 +435,71 @@ static unsigned gen_click(unsigned char *out, unsigned cap)
     return blk << 5;
 }
 
+/* ---------------- SD 卡文件取出（只读，fail-closed） ----------------
+ * 令牌 "sd:<盘符>:<文件名>" → 读 <盘符>:\SFX\<文件名> 原始字节到 buf。
+ * Fsys_Stat 先验大小（0<sz<=cap）→ Fsys_Open/Read/Close 只读取出（高层 API 自锁）。
+ * 任何一步失败返回 0，调用方回退 custom_shutter.adf（fail-closed，不影响本地音效）。 */
+static int sd_fsys_ok(void)
+{
+    if (g_fsys) return 1;
+    if (g_fsys_tried) return 0;
+    g_fsys_tried = 1;
+    g_fsys = find_base("libInfraFsys.so");
+    Lkh("fsys", g_fsys); Lnl();
+    return g_fsys != 0u;
+}
+
+static unsigned long sd_read_file(char drive, const char *fname, unsigned char *buf, unsigned long cap)
+{
+    char path[80];
+    unsigned int h = 0;
+    unsigned char st[64] __attribute__((aligned(8)));
+    unsigned long total = 0, sz;
+    unsigned int slo, shi;
+    int rc;
+    unsigned k = 0;
+    if (!sd_fsys_ok()) return 0;
+    if (drive < 'A' || drive > 'Z') return 0;
+    /* 路径 "<盘符>:\SFX\<文件名>"（fsys_CreatePathInfo：每段 8.3，'/' 亦可） */
+    path[k++] = drive; path[k++] = ':'; path[k++] = '\\';
+    { const char *s = "SFX"; while (*s && k < 70u) path[k++] = *s++; }
+    path[k++] = '\\';
+    { unsigned i = 0; while (fname[i] && k < 78u) path[k++] = fname[i++]; }
+    path[k] = 0;
+    /* Fsys_Stat：statbuf[0..7] = u64 大小（libObj 调用点实证） */
+    { unsigned i = 0; for (; i < sizeof(st); i++) st[i] = 0; }
+    rc = ((fsys_fstat_fn)(g_fsys + FSYS_FSTAT))(path, st);
+    if (rc != 0) { Ls("SD stat fail\n"); return 0; }
+    slo = *(unsigned int *)st;
+    shi = *(unsigned int *)(st + 4);
+    sz = (unsigned long)slo;
+    if (shi != 0u || slo == 0u || sz > cap) { Ls("SD size bad\n"); return 0; }
+    rc = ((fsys_open_fn)(g_fsys + FSYS_FOPEN))(path, &h, 1u);   /* flags=1 只读 */
+    if (rc != 0 || !h) { Ls("SD open fail\n"); return 0; }
+    while (total < sz) {
+        int n = ((fsys_fread_fn)(g_fsys + FSYS_FREAD))(h, buf + total, (int)(sz - total));
+        if (n <= 0) break;
+        total += (unsigned long)n;
+    }
+    ((fsys_fclose_fn)(g_fsys + FSYS_FCLOSE))(h);
+    if (total != sz) { Ls("SD short read\n"); return 0; }
+    Ls("SD read '"); Ls(path); Lkd(" n", (unsigned int)total); Lnl();
+    return total;
+}
+
 /* 读 /tmp/jiritsu/sounds/cur.txt 选曲；"builtin" → 返回 0（走 gen_click 合成内置音）。
- * 支持 .adf（原始 ADF 块直通）与 .wav（机内编码，参考仓库 encode_wav_to_adf 移植）。 */
+ * 支持 .adf（原始 ADF 块直通）与 .wav（机内编码，参考仓库 encode_wav_to_adf 移植）。
+ * SD 条目令牌 "sd:<盘符>:<文件名>" → SD 卡 <盘符>:\SFX\ 取出后同管线。 */
 static unsigned char g_wav_raw[WAV_RAW_CAP];
 static unsigned load_adf(unsigned char *out, unsigned cap)
 {
     char path[96];
     int fd = -1;
+    long raw_total = -1;   /* >=0 = 已有数据在 g_wav_raw（SD 路径） */
     fd = m3_open("/tmp/jiritsu/sounds/cur.txt", M3_O_RDONLY);
     if (fd >= 0) {
-        char name[48];
-        long n = m3_read(fd, name, 47);
+        char name[56];
+        long n = m3_read(fd, name, 55);
         m3_close(fd);
         if (n > 0) {
             name[n] = 0;
@@ -431,7 +509,18 @@ static unsigned load_adf(unsigned char *out, unsigned cap)
                 Ls("ADF builtin\n");
                 return 0;
             }
-            if (n > 0 && n < 40) {
+            /* SD 卡令牌 "sd:<盘符>:<文件名>"（m3_tab7d 选曲写入） */
+            if (n > 5 && name[0] == 's' && name[1] == 'd' && name[2] == ':' && name[4] == ':') {
+                unsigned long got = sd_read_file(name[3], name + 5, g_wav_raw, WAV_RAW_CAP);
+                if (got >= 64u) {
+                    Ls("ADF sd cur="); Ls(name); Lnl();
+                    raw_total = (long)got;
+                    fd = -1;   /* 不再走本地文件 */
+                } else {
+                    Ls("SD load fail -> fallback\n");
+                }
+            }
+            if (raw_total < 0 && n > 0 && n < 48) {
                 unsigned k = 0;
                 const char *pre = "/tmp/jiritsu/sounds/";
                 while (*pre) path[k++] = *pre++;
@@ -442,14 +531,18 @@ static unsigned load_adf(unsigned char *out, unsigned cap)
             }
         }
     }
-    if (fd < 0) fd = m3_open("/tmp/jiritsu/custom_shutter.adf", M3_O_RDONLY);
-    if (fd < 0) { Ls("ADF open fail\n"); return 0; }
+    if (raw_total < 0 && fd < 0) fd = m3_open("/tmp/jiritsu/custom_shutter.adf", M3_O_RDONLY);
+    if (raw_total < 0 && fd < 0) { Ls("ADF open fail\n"); return 0; }
     /* 读入暂存后判定格式 */
     {
         long total = 0; long n;
         unsigned raw_len;
-        while (total < (long)WAV_RAW_CAP && (n = m3_read(fd, g_wav_raw + total, (unsigned long)(WAV_RAW_CAP - total))) > 0) total += n;
-        m3_close(fd);
+        if (raw_total >= 0) {
+            total = raw_total;
+        } else {
+            while (total < (long)WAV_RAW_CAP && (n = m3_read(fd, g_wav_raw + total, (unsigned long)(WAV_RAW_CAP - total))) > 0) total += n;
+            m3_close(fd);
+        }
         raw_len = (unsigned)total;
         if (raw_len < 64u) { Ls("ADF too short\n"); return 0; }
         if (g_wav_raw[0] == 'R' && g_wav_raw[1] == 'I' && g_wav_raw[2] == 'F' && g_wav_raw[3] == 'F') {

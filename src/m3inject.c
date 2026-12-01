@@ -117,8 +117,14 @@ typedef unsigned char u8;
 #define STUB_TRAP_OFF         (10u * 4u)          /* bkpt #0 at +0x28    */
 
 #define MAPS_CAP              (128u * 1024u)
-#define WAIT_TRIES            500      /* x 10 ms = 5 s per wait      */
+#define WAIT_TRIES_DEFAULT    500      /* x 10 ms = 5 s per wait      */
+#define WAIT_TRIES_MAX        12000    /* -T 120 -> 120 s             */
 #define MAX_FWD_SIGNALS       8        /* signal-delivery stops bound */
+
+/* dlopen() flag bits (arm glibc) that may be OR-ed into the stub's r1 */
+#define RTLD_LAZY_            0x001
+#define RTLD_NOW_             0x002
+#define RTLD_GLOBAL_          0x100
 
 /* exit codes */
 #define X_OK                  0
@@ -138,8 +144,9 @@ typedef unsigned char u8;
 #define X_TRAP                15
 #define X_RESTORE             16
 #define X_DLOPEN              18
+#define X_RAMPATCH            19
 
-#define VER_STR "m3inject 1.0"
+#define VER_STR "m3inject 1.2"
 
 /* ------------------------------------------------------------------ */
 /* raw syscalls (no libc)                                              */
@@ -323,13 +330,19 @@ struct inj {
     u32 dlopen_addr;
     u32 dlerror_addr;
     u32 map_addr;       /* 0 = nothing mapped yet */
-    int rtld_mode;      /* 1 = RTLD_LAZY, 2 = RTLD_NOW  */
+    u32 rtld_flags;     /* dlopen mode passed in r1 of the stub       */
+    int wait_tries;     /* wait_stop() iterations (x 10 ms)           */
+    int do_rampatch;    /* apply the 4th-gen RAM patches before load  */
+    int do_unpatch;     /* revert them instead                        */
+    int do_rampatch_check;  /* dry read-only validation, no write     */
+    int patched;        /* how many patches were applied              */
 };
 
 static struct inj g;
 static char g_maps[MAPS_CAP];
 static char g_path[64];
 static char g_comm[64];
+static u32 g_maps_len;
 
 #define WIFSTOPPED(s) (((s) & 0xFFu) == 0x7Fu)
 #define WSTOPSIG(s)   (((s) >> 8) & 0xFFu)
@@ -337,6 +350,9 @@ static char g_comm[64];
 /* command line options */
 static int g_opts_keep;     /* -k: keep the injected page            */
 static int g_opts_lazy;     /* -l: RTLD_LAZY instead of RTLD_NOW     */
+static int g_opts_global;   /* -g: add RTLD_GLOBAL (0x100)           */
+static int g_opts_no_fp;    /* --no-fp: skip fingerprint checks      */
+static int g_opts_timeout = -1;  /* -T <seconds>                     */
 
 /* ------------------------------------------------------------------ */
 /* ptrace / wait helpers                                               */
@@ -356,20 +372,113 @@ static int set_regs(u32 pid, const struct regs18 *r)
     return (ptrace4(PTRACE_SETREGS, pid, 0, (u32)(unsigned long)r) == 0) ? 0 : -1;
 }
 
-/* PEEK one word.  Returns 0 on success; a -1 result is reported as failure
- * (we only ever peek instruction words / our own page, never data that is
- * legitimately 0xffffffff). */
-static int peek32(u32 pid, u32 addr, u32 *out_v)
+/* ------------------------------------------------------------------ */
+/* PEEK: the classic portability trap                                  */
+/* ------------------------------------------------------------------ */
+/* On ARM the kernel routes PEEKDATA to generic_ptrace_peekdata():
+ *
+ *     copied = ptrace_access_vm(tsk, addr, &tmp, sizeof(tmp));
+ *     if (copied != sizeof(tmp)) return -EIO;
+ *     return put_user(tmp, (unsigned long __user *) data);   <-- out pointer!
+ *
+ * i.e. the word is delivered through the 4th argument and the return value is
+ * 0 or a negative errno.  With data == 0 the kernel reads the word fine and
+ * then fails put_user() -> -EFAULT (-14).  That is exactly what m3inject 1.1
+ * printed as "word 0xfffffff2" on the camera (kernel 3.0.27).
+ *
+ * Some other kernels/arches instead return the word in r0 and ignore `data`.
+ * We support both: try the out-pointer form first, and if the return value is
+ * outside the errno range ([-4095,-1]) treat it as the word itself.
+ *
+ * Addresses are always 4-byte aligned here, so a word never straddles a page.
+ */
+#define PEEK_TRIES 3
+
+static void nap10ms(void);  /* defined below */
+
+static long g_peek_errno;   /* last PEEK failure: negative errno, 0 = ok */
+
+/* Pure classifier so --selftest can cover it without a target process. */
+static int peek_classify(long rc, u32 *word)
 {
-    long rc = ptrace4(PTRACE_PEEKDATA, pid, addr, 0);
-    if (rc == -1) { *out_v = 0xFFFFFFFFu; return -1; }
-    *out_v = (u32)rc;
-    return 0;
+    if (rc == 0) return 0;                 /* success, *word = out-pointer value */
+    if (rc < -4095 || rc >= 0) { *word = (u32)rc; return 0; }  /* word in r0 */
+    return (int)rc;                        /* negative errno */
 }
 
+static int peek_once(u32 pid, u32 addr, u32 *out_v)
+{
+    u32 buf = 0;
+    long rc = ptrace4(PTRACE_PEEKDATA, pid, addr, (u32)(unsigned long)&buf);
+    if (rc == 0) { *out_v = buf; return 0; }
+    {
+        u32 w = 0;
+        int r = peek_classify(rc, &w);
+        if (r == 0) { *out_v = w; return 0; }
+        return r;
+    }
+}
+
+static const char *errno_name(long e)
+{
+    switch (e) {
+    case -1:   return "EPERM";
+    case -3:   return "ESRCH";
+    case -5:   return "EIO";
+    case -14:  return "EFAULT";
+    case -22:  return "EINVAL";
+    case -38:  return "ENOSYS";
+    default:   return "errno";
+    }
+}
+
+/* PEEK one word with retries.  Returns 0 on success; on failure returns -1 and
+ * leaves the negative errno in g_peek_errno (0 would mean "no errno known"). */
+static int peek32(u32 pid, u32 addr, u32 *out_v)
+{
+    int i, err = 0;
+    if (addr & 3u) {           /* defensive: the kernel requires a word address */
+        g_peek_errno = -22;
+        *out_v = 0xFFFFFFFFu;
+        return -1;
+    }
+    for (i = 0; i < PEEK_TRIES; i++) {
+        err = peek_once(pid, addr, out_v);
+        if (err == 0) { g_peek_errno = 0; return 0; }
+        nap10ms();             /* page-in right after attach can fail once */
+    }
+    g_peek_errno = (long)err;
+    *out_v = 0xFFFFFFFFu;
+    return -1;
+}
+
+static void put_peek_error(u32 addr, u32 word)
+{
+    out("  addr=");
+    puthex(addr);
+    out(" word=");
+    puthex(word);
+    out(" peek_errno=");
+    puti((int)g_peek_errno);
+    if (g_peek_errno) {
+        out(" (");
+        out(errno_name(g_peek_errno));
+        out(")");
+    }
+    nl();
+}
+
+/* POKEDATA: the word travels in the 4th argument on every kernel, and the
+ * return value is 0 / -EIO.  Retry once in case the page is being faulted. */
 static int poke32(u32 pid, u32 addr, u32 word)
 {
-    return (ptrace4(PTRACE_POKEDATA, pid, addr, word) == 0) ? 0 : -1;
+    int i;
+    if (addr & 3u) return -1;
+    for (i = 0; i < PEEK_TRIES; i++) {
+        if (ptrace4(PTRACE_POKEDATA, pid, addr, word) == 0) return 0;
+        nap10ms();
+    }
+    return -1;
 }
 
 static void nap10ms(void)
@@ -384,7 +493,7 @@ static void nap10ms(void)
 static int wait_stop(u32 pid, u32 *status)
 {
     int i;
-    for (i = 0; i < WAIT_TRIES; i++) {
+    for (i = 0; i < g.wait_tries; i++) {
         long rc = sc4(SYS_wait4, (long)pid, (long)status,
                       (long)(WAIT_WALL | WNOHANG), 0);
         if (rc == (long)pid) return 0;
@@ -571,10 +680,20 @@ static int enc_ldr_pc(int rd, u32 insn_addr, u32 data_addr, u32 *out_w)
     return 0;
 }
 
+/* MOVW r1, #imm16 - one 4-byte instruction for any 16-bit value, so the
+ * stub keeps its 11-instruction / 60-byte layout (trap still at +0x28).
+ * Encoding: cond=1110, 0011 0000, imm4[19:16], Rd[15:12], imm12[11:0]. */
+static u32 enc_movw_r1(u32 imm16)
+{
+    return 0xE3001000u                      /* MOVW, Rd = r1              */
+         | (((imm16 >> 12) & 0xFu) << 16)   /* imm4                       */
+         | (imm16 & 0xFFFu);                /* imm12                      */
+}
+
 /* The stub (ARM state, 11 instructions + 4 literal words = 60 bytes):
  *
  *   +0x00  ldr   r0,  [pc, #36]   ; r0 = path string
- *   +0x04  mov   r1,  #mode       ; RTLD_NOW(2) / RTLD_LAZY(1)
+ *   +0x04  movw  r1,  #mode       ; RTLD_LAZY/NOW [| RTLD_GLOBAL]
  *   +0x08  ldr   r12, [pc, #32]   ; r12 = dlopen (Thumb, bit0 = 1)
  *   +0x0c  blx   r12
  *   +0x10  ldr   r4,  [pc, #28]   ; r4 = result slot
@@ -590,15 +709,16 @@ static int enc_ldr_pc(int rd, u32 insn_addr, u32 data_addr, u32 *out_w)
  *   +0x38  .word dlerror_addr
  */
 static int build_stub(u32 stub, u32 path, u32 dlopen_addr, u32 dlerror_addr,
-                      u32 res, int mode, u32 *w)
+                      u32 res, u32 mode, u32 *w)
 {
     u32 d_path   = stub + 0x2Cu;
     u32 d_dlopen = stub + 0x30u;
     u32 d_res    = stub + 0x34u;
     u32 d_dlerr  = stub + 0x38u;
 
+    if (mode > 0xFFFFu) return -1;
     if (enc_ldr_pc(0,  stub + 0x00u, d_path,   &w[0])  != 0) return -1;
-    w[1]  = 0xE3A01000u | ((u32)mode & 0xFFu);            /* mov r1, #mode */
+    w[1]  = enc_movw_r1(mode);                             /* movw r1, #mode */
     if (enc_ldr_pc(12, stub + 0x08u, d_dlopen, &w[2])  != 0) return -1;
     w[3]  = ENC_BLX_RM(12);
     if (enc_ldr_pc(4,  stub + 0x10u, d_res,    &w[4])  != 0) return -1;
@@ -690,6 +810,312 @@ done:
     if (set_regs(g.pid, &g.saved) != 0)
         out("WARN: restore SETREGS failed inside remote_syscall\n");
     return err;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4th-gen RAM patches (COW poke into the target's private mapping)    */
+/* ------------------------------------------------------------------ */
+/* Only 2 of the 4 standard host patches (docs/49 §4.1) are needed by the
+ * pure-RAM path; the other two (im.elf 0x175e, libIMDB 0x6a74) only serve
+ * the flash boot chain (THREAD_APP -> libIMDB table -> appFwBoot.so).
+ *
+ *   libObj.so  .dynstr  Application_System_Init -> Application_G4Old_InitX
+ *   libMWF.so  .text    0x2ad0c a0b1 -> 00bf   (InitRsrcMgr shadow)
+ *
+ * Both offsets are file offsets inside PT_LOAD#1, which has
+ * p_offset == p_vaddr == 0 for these libraries, so the runtime address is
+ * module_base + offset (module_base = start of the r-xp line in maps).
+ * The mappings are MAP_PRIVATE (maps shows 'p'), so POKEDATA writes a COW
+ * page and never touches flash. */
+
+struct rampatch_ent {
+    const char *mod;      /* file-name suffix in /proc/<pid>/maps       */
+    u32 off;              /* offset inside PT_LOAD#1                    */
+    const char *name;     /* description for the log                    */
+    const u8 *old_b;
+    const u8 *new_b;
+    u32 len;
+};
+
+static const u8 k_libobj_old[] = "Application_System_Init";   /* 24 B with NUL */
+static const u8 k_libobj_new[] = "Application_G4Old_InitX";
+static const u8 k_libmwf_old[] = { 0xA0, 0xB1 };
+static const u8 k_libmwf_new[] = { 0x00, 0xBF };
+
+static const struct rampatch_ent k_rampatch[] = {
+    { "libObj.so", 0x0003108Bu,
+      "dynstr Application_System_Init->Application_G4Old_InitX",
+      k_libobj_old, k_libobj_new, (u32)sizeof(k_libobj_old) },
+    { "libMWF.so", 0x0002AD0Cu,
+      "text 0x2ad0c a0b1->00bf (InitRsrcMgr shadow)",
+      k_libmwf_old, k_libmwf_new, (u32)sizeof(k_libmwf_old) },
+};
+#define NRAMPATCH ((int)(sizeof(k_rampatch) / sizeof(k_rampatch[0])))
+
+static int b_eq(const u8 *a, const u8 *b, u32 n)
+{
+    u32 i;
+    for (i = 0; i < n; i++)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+static void put_hexbytes(const u8 *p, u32 n)
+{
+    u32 i;
+    for (i = 0; i < n; i++) {
+        static const char hx[] = "0123456789abcdef";
+        char b[2];
+        b[0] = hx[(p[i] >> 4) & 0xF];
+        b[1] = hx[p[i] & 0xF];
+        sc3(SYS_write, 1, (long)b, 2);
+    }
+}
+
+/* Find the VMA that contains `addr`; returns start/end and its 4 perms chars. */
+static int vma_of(u32 addr, u32 *vs, u32 *ve, char perms[4])
+{
+    u32 i = 0;
+    while (i < g_maps_len) {
+        u32 le = i;
+        u32 p = 0, start = 0, end = 0;
+        while (le < g_maps_len && g_maps[le] != '\n') le++;
+        if (hex_span(g_maps + i, le - i, &p, &start) &&
+            p < le - i && g_maps[i + p] == '-') {
+            p++;
+            if (hex_span(g_maps + i, le - i, &p, &end)) {
+                while (p < le - i && g_maps[i + p] == ' ') p++;
+                if (p + 4u <= le - i && addr >= start && addr < end) {
+                    perms[0] = g_maps[i + p + 0u];
+                    perms[1] = g_maps[i + p + 1u];
+                    perms[2] = g_maps[i + p + 2u];
+                    perms[3] = g_maps[i + p + 3u];
+                    *vs = start;
+                    *ve = end;
+                    return 0;
+                }
+            }
+        }
+        i = le + 1u;
+    }
+    return -1;
+}
+
+/* Merge n bytes of src into `word` starting at byte offset off (LE). */
+static u32 merge_word(u32 word, u32 off, const u8 *src, u32 n)
+{
+    u8 *bp = (u8 *)&word;
+    u32 k;
+    for (k = 0; k < n; k++) bp[(off + k) & 3u] = src[k];
+    return word;
+}
+
+/* POKEDATA a byte string of any alignment (read-modify-write the edges). */
+static int poke_bytes(u32 addr, const u8 *bytes, u32 n)
+{
+    u32 pos = 0;
+    while (pos < n) {
+        u32 a = (addr + pos) & ~3u;
+        u32 off = (addr + pos) - a;
+        u32 nw = 4u - off;
+        u32 word = 0;
+        if (nw > n - pos) nw = n - pos;
+        if (peek32(g.pid, a, &word) != 0) return -1;
+        word = merge_word(word, off, bytes + pos, nw);
+        if (poke32(g.pid, a, word) != 0) return -1;
+        pos += nw;
+    }
+    return 0;
+}
+
+static int read_bytes(u32 addr, u8 *dst, u32 n)
+{
+    u32 pos = 0;
+    while (pos < n) {
+        u32 a = (addr + pos) & ~3u;
+        u32 off = (addr + pos) - a;
+        u32 nr = 4u - off;
+        u32 word = 0, k;
+        if (nr > n - pos) nr = n - pos;
+        if (peek32(g.pid, a, &word) != 0) return -1;
+        for (k = 0; k < nr; k++) dst[pos + k] = (u8)((word >> (8u * (off + k))) & 0xFFu);
+        pos += nr;
+    }
+    return 0;
+}
+
+/* Remote cacheflush over the page(s) that contain [addr, addr+len). */
+static int ramp_flush(u32 addr, u32 len)
+{
+    u32 args[3];
+    u32 rc = 0;
+    args[0] = addr & ~(PAGE_SIZE - 1u);
+    args[1] = (addr + len + PAGE_SIZE - 1u) & ~(PAGE_SIZE - 1u);
+    args[2] = 0;
+    if (remote_syscall(RSYS_cacheflush, args, 3, &rc) != 0) return -1;
+    if (rc != 0) {
+        out("FAIL: cacheflush returned ");
+        puti((int)rc);
+        nl();
+        return -1;
+    }
+    return 0;
+}
+
+static int rampatch_apply(int revert)
+{
+    int i, done = 0;
+    for (i = 0; i < NRAMPATCH; i++) {
+        const struct rampatch_ent *e = &k_rampatch[i];
+        u32 base = 0, mend = 0, addr = 0, vs = 0, ve = 0;
+        char perms[4];
+        u8 cur[64], back[64];
+        const u8 *want, *to;
+
+        if (e->len > sizeof(cur)) return -1;
+        if (find_module(g_maps, g_maps_len, e->mod, &base, &mend) != 0) {
+            out("FAIL: rampatch: ");
+            out(e->mod);
+            out(" not found in maps\n");
+            return -1;
+        }
+        addr = base + e->off;
+        if (addr < base || addr + e->len > mend) {
+            out("FAIL: rampatch: ");
+            out(e->mod);
+            out("+0x");
+            puthex(e->off);
+            out(" is outside the r-xp mapping\n");
+            return -1;
+        }
+        if (vma_of(addr, &vs, &ve, perms) != 0) {
+            out("FAIL: rampatch: no VMA for ");
+            puthex(addr);
+            nl();
+            return -1;
+        }
+        if (perms[3] != 'p') {
+            out("FAIL: rampatch: refusing to write a NON-private mapping (");
+            sc3(SYS_write, 1, (long)perms, 4);
+            out(")\n");
+            return -1;
+        }
+        want = revert ? e->new_b : e->old_b;
+        to   = revert ? e->old_b : e->new_b;
+        if (read_bytes(addr, cur, e->len) != 0) {
+            out("FAIL: rampatch: PEEK failed\n");
+            return -1;
+        }
+        if (!b_eq(cur, want, e->len)) {
+            out("FAIL: rampatch: unexpected bytes at ");
+            puthex(addr);
+            out(" got ");
+            put_hexbytes(cur, e->len);
+            out(" expected ");
+            put_hexbytes(want, e->len);
+            nl();
+            return -1;
+        }
+        if (poke_bytes(addr, to, e->len) != 0) {
+            out("FAIL: rampatch: POKEDATA failed\n");
+            return -1;
+        }
+        if (read_bytes(addr, back, e->len) != 0 || !b_eq(back, to, e->len)) {
+            out("FAIL: rampatch: readback mismatch at ");
+            puthex(addr);
+            nl();
+            return -1;
+        }
+        if (ramp_flush(addr, e->len) != 0) {
+            out("FAIL: rampatch: cacheflush failed\n");
+            return -1;
+        }
+        out(revert ? "unpatch: " : "rampatch: ");
+        out(e->mod);
+        out("+");
+        puthex(e->off);
+        out(" ");
+        out(e->name);
+        out(" OK\n");
+        done++;
+    }
+    g.patched = done;
+    return 0;
+}
+
+static int rampatch_check(void)
+{
+    int i, ok = 0;
+    for (i = 0; i < NRAMPATCH; i++) {
+        const struct rampatch_ent *e = &k_rampatch[i];
+        u32 base = 0, mend = 0, addr = 0, vs = 0, ve = 0;
+        char perms[4];
+        u8 cur[64];
+
+        if (e->len > sizeof(cur)) return -1;
+        if (find_module(g_maps, g_maps_len, e->mod, &base, &mend) != 0) {
+            out("FAIL: rampatch-check: ");
+            out(e->mod);
+            out(" not found in maps\n");
+            return -1;
+        }
+        addr = base + e->off;
+        if (addr < base || addr + e->len > mend) {
+            out("FAIL: rampatch-check: ");
+            out(e->mod);
+            out("+");
+            puthex(e->off);
+            out(" outside the r-xp mapping\n");
+            return -1;
+        }
+        if (vma_of(addr, &vs, &ve, perms) != 0) {
+            out("FAIL: rampatch-check: no VMA for ");
+            puthex(addr);
+            nl();
+            return -1;
+        }
+        out("rampatch-check: ");
+        out(e->mod);
+        out("+");
+        puthex(e->off);
+        out("  vma=[");
+        puthex(vs);
+        out(",");
+        puthex(ve);
+        out(") perms=");
+        sc3(SYS_write, 1, (long)perms, 4);
+        nl();
+        if (perms[3] != 'p') {
+            out("  FAIL: mapping is NOT private ('p' required); --rampatch would refuse\n");
+            return -1;
+        }
+        if (read_bytes(addr, cur, e->len) != 0) {
+            out("FAIL: rampatch-check: PEEK failed for ");
+            puthex(addr);
+            nl();
+            put_peek_error(addr, 0xFFFFFFFFu);
+            return -1;
+        }
+        out("  bytes now = ");
+        put_hexbytes(cur, e->len);
+        nl();
+        out("  pristine  = ");
+        put_hexbytes(e->old_b, e->len);
+        nl();
+        if (b_eq(cur, e->old_b, e->len)) {
+            out("  => PRISTINE: --rampatch would apply cleanly\n");
+            ok++;
+        } else if (b_eq(cur, e->new_b, e->len)) {
+            out("  => ALREADY PATCHED (bytes equal the target state)\n");
+            ok++;
+        } else {
+            out("  => UNEXPECTED bytes (neither pristine nor patched) - do NOT patch\n");
+            return -1;
+        }
+    }
+    out("rampatch-check: ");
+    putdec((u32)ok);
+    return (ok == NRAMPATCH) ? 0 : -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -899,12 +1325,12 @@ static int selftest(void)
 
     /* 2) stub encoding */
     if (build_stub(stub, stub + PATH_OFF, 0x04062BB1u, 0x04062DEDu,
-                   stub + RES_OFF, 2, w) != 0) {
+                   stub + RES_OFF, RTLD_NOW_, w) != 0) {
         out("FAIL: build_stub rejected the layout\n");
         fails++;
     } else {
         u32 imm;
-        out("selftest: stub words (15):\n");
+        out("selftest: stub words (15, mode=RTLD_NOW):\n");
         for (i = 0; i < STUB_WORDS; i++) {
             out("  ");
             puthex(w[i]);
@@ -932,12 +1358,97 @@ static int selftest(void)
             out("FAIL: stub bkpt word/offset\n");
             fails++;
         }
-        if (w[1] != 0xE3A01002u) { out("FAIL: stub mov r1,#2\n"); fails++; }
+        if (w[1] != 0xE3001002u) {
+            out("FAIL: stub movw r1,#RTLD_NOW (expect 0xe3001002)\n");
+            fails++;
+        }
         if (w[11] != stub + PATH_OFF || w[12] != 0x04062BB1u ||
             w[13] != stub + RES_OFF || w[14] != 0x04062DEDu) {
             out("FAIL: stub literal pool\n");
             fails++;
         }
+    }
+
+    /* 2b) movw encoding for the combined RTLD flags actually used on camera */
+    {
+        u32 m = RTLD_LAZY_ | RTLD_GLOBAL_;      /* 0x101 */
+        u32 w2[STUB_WORDS];
+        if (build_stub(stub, stub + PATH_OFF, 0x04062BB1u, 0x04062DEDu,
+                       stub + RES_OFF, m, w2) != 0 || w2[1] != 0xE3001101u) {
+            out("FAIL: stub movw r1,#0x101\n");
+            fails++;
+        }
+        if (enc_movw_r1(0x0002u) != 0xE3001002u ||
+            enc_movw_r1(0x0102u) != 0xE3001102u ||
+            enc_movw_r1(0xAB02u) != 0xE30A1B02u) {
+            out("FAIL: enc_movw_r1\n");
+            fails++;
+        } else {
+            out("selftest: movw r1: 0x101 -> 0x");
+            puthex(enc_movw_r1(RTLD_LAZY_ | RTLD_GLOBAL_));
+            out(", 0x102 -> 0x");
+            puthex(enc_movw_r1(RTLD_NOW_ | RTLD_GLOBAL_));
+            nl();
+        }
+        /* every 16-bit value must encode and round-trip through the bit fields */
+        {
+            u32 v, bad = 0;
+            for (v = 0; v < 0x10000u; v++) {
+                u32 e = enc_movw_r1(v);
+                u32 back = (((e >> 16) & 0xFu) << 12) | (e & 0xFFFu);
+                if ((e & 0xFFF0F000u) != 0xE3001000u || back != v) { bad = 1; break; }
+            }
+            if (bad) { out("FAIL: enc_movw_r1 round-trip\n"); fails++; }
+            else out("selftest: movw round-trip 65536/65536 OK\n");
+        }
+    }
+
+    /* 2c) rampatch table self-consistency */
+    {
+        int k;
+        for (k = 0; k < NRAMPATCH; k++) {
+            const struct rampatch_ent *e = &k_rampatch[k];
+            if (e->len == 0 || e->len > 64 || e->off == 0 || e->off > 0x1100000u) {
+                out("FAIL: rampatch entry out of range\n");
+                fails++;
+            }
+            if (b_eq(e->old_b, e->new_b, e->len)) {
+                out("FAIL: rampatch entry with identical old/new bytes\n");
+                fails++;
+            }
+            out("selftest: rampatch ");
+            out(e->mod);
+            out("+");
+            puthex(e->off);
+            out(" ");
+            out(e->name);
+            nl();
+        }
+        if (NRAMPATCH != 2) { out("FAIL: expect exactly 2 rampatch entries\n"); fails++; }
+    }
+
+    /* 2d) poke_bytes merge logic (unit test of merge_word) */
+    {
+        u8 src[3] = { 0xAA, 0xBB, 0xCC };
+        u32 word = 0x11223344u;
+        u32 m0 = merge_word(word, 0, src, 3);
+        u32 m1 = merge_word(word, 1, src, 3);
+        u32 m3 = merge_word(word, 3, src, 1);
+        if (((m0 & 0xFFu) != 0xAAu) || (((m0 >> 8) & 0xFFu) != 0xBBu) ||
+            (((m0 >> 16) & 0xFFu) != 0xCCu) || (((m0 >> 24) & 0xFFu) != 0x11u)) {
+            out("FAIL: merge_word offset 0 bytes\n");
+            fails++;
+        }
+        if (((m1 & 0xFFu) != 0x44u) || (((m1 >> 8) & 0xFFu) != 0xAAu) ||
+            (((m1 >> 16) & 0xFFu) != 0xBBu) || (((m1 >> 24) & 0xFFu) != 0xCCu)) {
+            out("FAIL: merge_word offset 1 bytes\n");
+            fails++;
+        }
+        if (m3 != 0xAA223344u) {
+            out("FAIL: merge_word offset 3 byte\n");
+            fails++;
+        }
+        out("selftest: merge_word alignment 0/1/3 OK\n");
     }
 
     /* 3) misc helpers */
@@ -948,8 +1459,33 @@ static int selftest(void)
         fails++;
     }
 
+    /* 2e) PEEK return-value classifier (the S1 bug on the real camera) */
+    {
+        u32 w = 0;
+        int bad = 0;
+        if (peek_classify(0, &w) != 0) bad++;
+        w = 0;
+        if (peek_classify(-14, &w) != -14) bad++;          /* EFAULT  */
+        if (peek_classify(-5, &w) != -5) bad++;            /* EIO     */
+        if (peek_classify(-1, &w) != -1) bad++;            /* EPERM   */
+        w = 0;
+        if (peek_classify((long)0xEF000000u, &w) != 0 || w != 0xEF000000u) bad++;
+        w = 0;
+        if (peek_classify(-285212672L, &w) != 0 || w != 0xEF000000u) bad++;  /* same word, signed */
+        w = 0;
+        if (peek_classify(0x12345678L, &w) != 0 || w != 0x12345678u) bad++;
+        w = 0;
+        if (peek_classify(-4096, &w) != 0 || w != 0xFFFFF000u) bad++;        /* > MAX_ERRNO */
+        if (bad) {
+            out("FAIL: peek_classify conventions\n");
+            fails++;
+        } else {
+            out("selftest: peek classifier ok (errno -1/-5/-14 vs word 0xef000000/0x12345678)\n");
+        }
+    }
+
     if (fails) {
-        out("selftest: FAIL (");
+        out("selftest: FAIL, failed checks=");
         putdec((u32)fails);
         return 1;
     }
@@ -1068,11 +1604,89 @@ static int attach_target(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* fingerprint helpers (word + errno reported separately)              */
+/* ------------------------------------------------------------------ */
+static int fp_word(u32 addr, u32 expect, const char *what)
+{
+    u32 w = 0;
+    if (peek32(g.pid, addr, &w) != 0) {
+        out("FAIL: PEEK failed for ");
+        out(what);
+        put_peek_error(addr, w);
+        out("       (attach state is fine, the kernel refuses the read)\n");
+        return -1;
+    }
+    if (w != expect) {
+        out("FAIL: ");
+        out(what);
+        out(" mismatch:  addr=");
+        puthex(addr);
+        out(" word=");
+        puthex(w);
+        out(" expected=");
+        puthex(expect);
+        nl();
+        return -1;
+    }
+    out("fp: ");
+    out(what);
+    out(" @");
+    puthex(addr);
+    out(" = ");
+    puthex(w);
+    out(" OK\n");
+    return 0;
+}
+
+static int fp_pair(u32 addr, u32 expect0, u32 expect1, const char *what)
+{
+    u32 w0 = 0, w1 = 0;
+    if (peek32(g.pid, addr, &w0) != 0) {
+        out("FAIL: PEEK failed for ");
+        out(what);
+        put_peek_error(addr, w0);
+        return -1;
+    }
+    if (peek32(g.pid, addr + 4u, &w1) != 0) {
+        out("FAIL: PEEK failed for ");
+        out(what);
+        put_peek_error(addr + 4u, w1);
+        return -1;
+    }
+    if (w0 != expect0 || w1 != expect1) {
+        out("FAIL: ");
+        out(what);
+        out(" mismatch:  addr=");
+        puthex(addr);
+        out(" words=");
+        puthex(w0);
+        out(" ");
+        puthex(w1);
+        out(" expected=");
+        puthex(expect0);
+        out(" ");
+        puthex(expect1);
+        nl();
+        return -1;
+    }
+    out("fp: ");
+    out(what);
+    out(" @");
+    puthex(addr);
+    out(" = ");
+    puthex(w0);
+    out(" ");
+    puthex(w1);
+    out(" OK\n");
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* main injection sequence                                             */
 /* ------------------------------------------------------------------ */
 static int inject(const char *plugin)
 {
-    u32 v = 0, v2 = 0;
+    u32 v = 0;
     u32 map = 0;
     u32 stub_addr, path_addr, res_addr, trap_addr, sp;
     u32 args[6];
@@ -1083,66 +1697,39 @@ static int inject(const char *plugin)
     char errbuf[96];
 
     /* ---- fingerprints -------------------------------------------- */
-    if (peek32(g.pid, g.svc_addr, &v) != 0 || v != LIBC_SVC_WORD) {
-        out("FAIL: libc svc word mismatch at ");
-        puthex(g.svc_addr);
-        out(" = ");
-        puthex(v);
-        out(" (expected 0xef000000)\n");
-        return X_FP;
+    if (g_opts_no_fp) {
+        out("WARN: --no-fp: fingerprint checks SKIPPED (diagnostic mode)\n");
+    } else {
+        if (fp_word(g.svc_addr, LIBC_SVC_WORD,
+                    "libc svc (kill+8, svc #0)") != 0) return X_FP;
+        if (fp_word(g.libc_base + LIBC_SVC_PREV_OFF, LIBC_SVC_PREV_WORD,
+                    "libc svc-4 (mov r7,#37)") != 0) return X_FP;
+        if (fp_word(g.libc_base + LIBC_SVC_NEXT_OFF, LIBC_SVC_NEXT_WORD,
+                    "libc svc+4 (pop {r7})") != 0) return X_FP;
+        if (fp_pair(g.libdl_base + (LIBDL_DLOPEN_OFF & ~1u),
+                    LIBDL_DLOPEN_FP0, LIBDL_DLOPEN_FP1,
+                    "libdl dlopen entry") != 0) return X_FP;
+        if (fp_pair(g.libdl_base + (LIBDL_DLERROR_OFF & ~1u),
+                    LIBDL_DLERROR_FP0, LIBDL_DLERROR_FP1,
+                    "libdl dlerror entry") != 0) return X_FP;
     }
-    out("fp: libc svc @");
-    puthex(g.svc_addr);
-    out(" = 0xef000000 OK\n");
-
-    if (peek32(g.pid, g.libc_base + LIBC_SVC_PREV_OFF, &v) != 0 ||
-        v != LIBC_SVC_PREV_WORD) {
-        out("FAIL: libc svc-4 fingerprint mismatch: ");
-        puthex(v);
-        out(" (expected 0xe3a07025 = mov r7,#37)\n");
-        return X_FP;
-    }
-    if (peek32(g.pid, g.libc_base + LIBC_SVC_NEXT_OFF, &v) != 0 ||
-        v != LIBC_SVC_NEXT_WORD) {
-        out("FAIL: libc svc+4 fingerprint mismatch: ");
-        puthex(v);
-        out(" (expected 0xe49d7004 = pop {r7})\n");
-        return X_FP;
-    }
-    out("fp: libc svc-4=0xe3a07025 svc+4=0xe49d7004 OK\n");
-
-    if (peek32(g.pid, g.libdl_base + (LIBDL_DLOPEN_OFF & ~1u), &v) != 0 ||
-        peek32(g.pid, g.libdl_base + (LIBDL_DLOPEN_OFF & ~1u) + 4u, &v2) != 0 ||
-        v != LIBDL_DLOPEN_FP0 || v2 != LIBDL_DLOPEN_FP1) {
-        out("FAIL: libdl dlopen fingerprint mismatch: ");
-        puthex(v);
-        out(" ");
-        puthex(v2);
-        out(" (expected 0x460bb510 0xb0844c0b)\n");
-        return X_FP;
-    }
-    out("fp: libdl dlopen @");
-    puthex(g.dlopen_addr & ~1u);
-    out(" = 0x460bb510 0xb0844c0b OK\n");
-
-    if (peek32(g.pid, g.libdl_base + (LIBDL_DLERROR_OFF & ~1u), &v) != 0 ||
-        peek32(g.pid, g.libdl_base + (LIBDL_DLERROR_OFF & ~1u) + 4u, &v2) != 0 ||
-        v != LIBDL_DLERROR_FP0 || v2 != LIBDL_DLERROR_FP1) {
-        out("FAIL: libdl dlerror fingerprint mismatch: ");
-        puthex(v);
-        out(" ");
-        puthex(v2);
-        out(" (expected 0x23004850 0x4478b5f0)\n");
-        return X_FP;
-    }
-    out("fp: libdl dlerror @");
-    puthex(g.dlerror_addr & ~1u);
-    out(" = 0x23004850 0x4478b5f0 OK\n");
 
     /* ---- tracing options (optional) ------------------------------- */
     rc = (int)ptrace4(PTRACE_SETOPTIONS, g.pid, 0, PTRACE_O_TRACESYSGOOD);
     if (rc == 0) out("ptrace: SETOPTIONS TRACESYSGOOD ok\n");
     else out("note: PTRACE_SETOPTIONS(TRACESYSGOOD) unsupported, continuing\n");
+
+    /* ---- rampatch dry read (no write) ---------------------------- */
+    if (g.do_rampatch_check) {
+        if (rampatch_check() != 0) return X_RAMPATCH;
+        out("rampatch-check: all entries readable; nothing was written\n");
+        return X_OK;                       /* diagnostic run: no dlopen */
+    }
+
+    /* ---- optional 4th-gen RAM patches (must precede the dlopen) --- */
+    if (g.do_rampatch || g.do_unpatch) {
+        if (rampatch_apply(g.do_unpatch) != 0) return X_RAMPATCH;
+    }
 
     /* ---- remote mmap2 -------------------------------------------- */
     args[0] = 0;                 /* addr                             */
@@ -1174,7 +1761,7 @@ static int inject(const char *plugin)
 
     plen = slen(plugin) + 1u;      /* max length already checked in main() */
     if (build_stub(stub_addr, path_addr, g.dlopen_addr, g.dlerror_addr,
-                   res_addr, g.rtld_mode, w) != 0) {
+                   res_addr, g.rtld_flags, w) != 0) {
         out("FAIL: stub layout does not fit\n");
         return X_POKE;
     }
@@ -1313,7 +1900,7 @@ static int inject(const char *plugin)
         args[0] = g.map_addr;
         args[1] = MAP_LEN;
         if (remote_syscall(RSYS_munmap, args, 2, &v) == 0) {
-            out("remote: munmap(0x");
+            out("remote: munmap(");
             puthex(g.map_addr);
             out(",0x10000) -> ");
             puti((int)v);
@@ -1339,7 +1926,7 @@ static int inject(const char *plugin)
 /* ------------------------------------------------------------------ */
 static void usage(void)
 {
-    out("usage: m3inject <pid> <plugin.so> [-k] [-l]\n");
+    out("usage: m3inject <pid> <plugin.so> [options]\n");
     out("       m3inject --selftest\n");
     out("       m3inject --parse-maps <maps.txt>\n");
     out("\n");
@@ -1347,13 +1934,22 @@ static void usage(void)
     out("  <plugin.so>  absolute path of the plugin, as seen by im.elf\n");
     out("  -k           keep the injected RWX page (skip remote munmap)\n");
     out("  -l           dlopen with RTLD_LAZY (default RTLD_NOW)\n");
-    out("  --selftest   offline stub/maps self test (no ptrace)\n");
+    out("  -g           add RTLD_GLOBAL (0x100) to the dlopen mode\n");
+    out("               (required when the shim must export symbols to the\n");
+    out("                Gen5 closure, e.g. appFwBoot_real.so)\n");
+    out("  -T <sec>     ptrace wait timeout per stop, 1..120 (default 5)\n");
+    out("  --rampatch   patch libObj.so/.dynstr + libMWF.so/.text in RAM\n");
+    out("               (COW POKEDATA, private mappings only) before dlopen\n");
+    out("  --rampatch-check  DRY RUN: only PEEK + verify the two sites (no write)\n");
+    out("  --unpatch    revert those two patches instead\n");
+    out("  --no-fp      skip the libc/libdl fingerprint checks (diagnostic only)\n");
+    out("  --selftest   offline stub/maps/patch self test (no ptrace)\n");
     out("  --parse-maps parse a saved /proc/<pid>/maps dump and print bases\n");
     out("\n");
     out("exit codes: 0 ok, 2 usage, 3 preflight, 4 maps, 5 attach, 6 stop,\n");
     out("            7 getregs, 8 usr-mode, 9 fingerprint, 10 setregs,\n");
     out("            11 syscall, 12 mmap, 13 poke, 14 cacheflush, 15 trap,\n");
-    out("            16 restore, 18 dlopen failed\n");
+    out("            16 restore, 18 dlopen failed, 19 rampatch\n");
 }
 
 static int parse_u32(const char *s, u32 *out_v)
@@ -1408,17 +2004,46 @@ int main(int argc, char **argv)
     }
     plugin = argv[2];
     for (i = 3; i < argc; i++) {
-        if (argv[i][0] == '-' && argv[i][1] == 'k' && argv[i][2] == 0) g_opts_keep = 1;
-        else if (argv[i][0] == '-' && argv[i][1] == 'l' && argv[i][2] == 0) g_opts_lazy = 1;
+        const char *a = argv[i];
+        if (a[0] != '-') {
+            out("FAIL: unknown argument: ");
+            out(a);
+            nl();
+            usage();
+            return X_USAGE;
+        }
+        if (a[1] == 'k' && a[2] == 0) g_opts_keep = 1;
+        else if (a[1] == 'l' && a[2] == 0) g_opts_lazy = 1;
+        else if (a[1] == 'g' && a[2] == 0) g_opts_global = 1;
+        else if (a[1] == 'T' && a[2] == 0) {
+            u32 sec = 0;
+            if (i + 1 >= argc || parse_u32(argv[i + 1], &sec) != 0 ||
+                sec < 1 || sec > 120) {
+                out("FAIL: -T needs a value in 1..120 seconds\n");
+                return X_USAGE;
+            }
+            g_opts_timeout = (int)sec;
+            i++;
+        } else if (a[1] == '-' && seq_n(a, "--rampatch", 11)) g.do_rampatch = 1;
+        else if (a[1] == '-' && seq_n(a, "--rampatch-check", 17)) g.do_rampatch_check = 1;
+        else if (a[1] == '-' && seq_n(a, "--unpatch", 10)) g.do_unpatch = 1;
+        else if (a[1] == '-' && seq_n(a, "--no-fp", 8)) g_opts_no_fp = 1;
         else {
             out("FAIL: unknown option: ");
-            out(argv[i]);
+            out(a);
             nl();
             usage();
             return X_USAGE;
         }
     }
-    g.rtld_mode = g_opts_lazy ? 1 : 2;
+    if (g.do_rampatch && g.do_unpatch) {
+        out("FAIL: --rampatch and --unpatch are mutually exclusive\n");
+        return X_USAGE;
+    }
+    g.rtld_flags = (g_opts_lazy ? RTLD_LAZY_ : RTLD_NOW_) |
+                   (g_opts_global ? RTLD_GLOBAL_ : 0u);
+    g.wait_tries = (g_opts_timeout > 0) ? g_opts_timeout * 100
+                                        : WAIT_TRIES_DEFAULT;
     g.pid = pid;
 
     out("pid=");
@@ -1426,9 +2051,17 @@ int main(int argc, char **argv)
     out("plugin: ");
     out(plugin);
     nl();
-    out("rtld: ");
-    out(g_opts_lazy ? "RTLD_LAZY(1)" : "RTLD_NOW(2)");
-    nl();
+    out("rtld: mode=");
+    puthex(g.rtld_flags);
+    out(" (");
+    out(g_opts_lazy ? "RTLD_LAZY" : "RTLD_NOW");
+    out(g_opts_global ? "|RTLD_GLOBAL" : "");
+    out(")\n");
+    if (g.do_rampatch || g.do_unpatch) {
+        out("rampatch: ");
+        out(g.do_unpatch ? "revert 2 patches" : "apply 2 patches");
+        out(" (libObj/libMWF, private COW only)\n");
+    }
 
     /* ---- pre-flight --------------------------------------------- */
     if (slen(plugin) + 1u > PATH_MAX) {
@@ -1464,6 +2097,7 @@ int main(int argc, char **argv)
     out(" = ");
     putdec((u32)n);
     if ((u32)n >= MAPS_CAP - 1u) out("WARN: maps buffer full\n");
+    g_maps_len = (u32)n;
 
     if (find_module(g_maps, (u32)n, "libc-2.11.2.so", &g.libc_base, &g.libc_end) != 0) {
         out("FAIL: libc-2.11.2.so not found in maps\n");

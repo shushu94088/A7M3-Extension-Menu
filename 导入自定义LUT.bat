@@ -26,7 +26,22 @@ if not defined PY (
 )
 "%PY%" -c "import usb" >nul 2>nul
 if errorlevel 1 (
+  echo [INFO] installing pyusb ...
+  "%PY%" -m pip install pyusb --quiet
+)
+"%PY%" -c "import usb" >nul 2>nul
+if errorlevel 1 (
   echo [ERROR] pyusb missing - run:  "%PY%" -m pip install pyusb
+  goto fail
+)
+"%PY%" -c "from Crypto.Hash import SHA256" >nul 2>nul
+if errorlevel 1 (
+  echo [INFO] installing pycryptodome ...
+  "%PY%" -m pip install pycryptodome --quiet
+)
+"%PY%" -c "from Crypto.Hash import SHA256" >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] pycryptodome missing - run:  "%PY%" -m pip install pycryptodome
   goto fail
 )
 echo using python: %PY%
@@ -49,7 +64,7 @@ goto :eof
 
 :run2
 for /L %%i in (1,1,3) do (
-  "%PY%" %1 %2
+  "%PY%" %1 %2 %3
   if !errorlevel! equ 0 exit /b 0
   echo   [retry %%i/3] USB transition, wait 5s ...
   ping -n 6 127.0.0.1 >nul

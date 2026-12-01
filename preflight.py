@@ -12,7 +12,7 @@
                         便携包/无 bash 时退化为内嵌 ELF 冒烟（判据与其一致：
                         ARM32 ET_DYN / 零 NEEDED·TEXTREL / UND 仅 __aeabi_* / INIT_ARRAY）
   [4/4] 交付一致性     - 开发机跑 verify_zip_so.py（build==release==pkg==zip）；
-                        便携包内自查 plugins/ 七件套完整性
+                        便携包内自查 plugins/ 九件套完整性
 
 任一 FAIL → 退出码 1（一键注入.bat 的 preflight 段据此拒绝进入注入）。
 """
@@ -27,7 +27,8 @@ WSROOT = HERE.parents[2] if DEV else HERE           # .../default-workspace
 A7 = HERE.parents[1] if DEV else HERE               # .../a7m3（便携包根）
 
 PLUGINS = ['m3_sfx13.so', 'm3_tab7d.so', 'm3_touch_cfg.so', 'm3_dualhud.so',
-           'm3_pbfocus.so', 'm3_lut.so', 'm3_tabicon.so']
+           'm3_pbfocus.so', 'm3_lut.so', 'm3_tabicon.so', 'm3_bracket.so',
+           'm3_multiexp.so']
 SONY_VID = 0x054c
 MODEL_PROP = 0x3e0005
 MODEL_EXPECT = b'ILCE-7M3' + bytes(8)
@@ -142,7 +143,7 @@ def check_elf_gate():
                 lines.append('build_release_v3.sh 调用失败（%s），退化为内嵌冒烟' % type(e).__name__)
         else:
             lines.append('无 bash/WSL，退化为内嵌 ELF 冒烟（判据同 build_release_v3.sh）')
-    # 内嵌冒烟：对全部 7 件 .so 逐一校验
+    # 内嵌冒烟：对全部 9 件 .so 逐一校验
     bad = 0
     pd = plugins_dir()
     for so in PLUGINS:
@@ -174,7 +175,7 @@ def check_delivery():
         except Exception as e:
             lines.append('verify_zip_so.py 调用失败: %s' % type(e).__name__)
             return report(4, 'delivery', False, lines)
-    # 便携包模式：包内 plugins/ 七件套完整性 + ELF 冒烟已由 [3/4] 覆盖
+    # 便携包模式：包内 plugins/ 九件套完整性 + ELF 冒烟已由 [3/4] 覆盖
     pd = plugins_dir()
     bad = 0
     for so in PLUGINS:
@@ -183,7 +184,7 @@ def check_delivery():
             lines.append('%s: MISSING/太小' % so)
             bad += 1
     if bad == 0:
-        lines.append('包内 plugins/ 七件套齐全（build==pkg 由 verify_zip_so.py 把关）')
+        lines.append('包内 plugins/ 九件套齐全（build==pkg 由 verify_zip_so.py 把关）')
     return report(4, 'delivery', bad == 0, lines)
 
 
@@ -194,7 +195,7 @@ def check_usb_and_model():
         import usb.backend.libusb0  # noqa
         import usb.core  # noqa
     except Exception as e:
-        report(1, 'USB', False, ['USB 栈不可用: %s' % type(e).__name__, '修复: pip install pyusb pycryptodome pycryptodomex'])
+        report(1, 'USB', False, ['pyusb/libusb0 不可用: %s（pip install pyusb）' % type(e).__name__])
         report(2, 'model', False, ['USB 栈不可用，机型校验跳过'])
         return
     be = usb.backend.libusb0.get_backend()
@@ -202,14 +203,7 @@ def check_usb_and_model():
         devs = list(usb.core.find(find_all=True, idVendor=SONY_VID, backend=be))
     except Exception as e:
         devs = []
-        report(1, 'USB', False, [
-            'USB 枚举异常: %s' % type(e).__name__,
-            '修复方法：',
-            '  1. 运行 tools\\camtool-win\\zadig-2.9.exe',
-            '  2. Options → List All Devices',
-            '  3. 选 Sony 设备 → Driver 选 libusb-win32 → Install',
-            '  4. 重新运行 一键注入.bat',
-        ])
+        report(1, 'USB', False, ['USB 枚举异常: %s' % type(e).__name__])
         report(2, 'model', False, ['USB 枚举异常，机型校验跳过'])
         return
     if not devs:
