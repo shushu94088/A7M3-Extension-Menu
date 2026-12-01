@@ -1091,7 +1091,7 @@ static int feacore_send_cb_hook(void *self, unsigned cb_id, void *cb_data, unsig
         }
         dsb();
         g_evt_cnt++;
-        if ((g_evt_cnt & 0xFFu) == 0u) poll_cfg();
+        if ((g_evt_cnt & 0x0Fu) == 0u) poll_cfg();   /* v2.7: 16 次回调刷新一次 */
     }
     return g_real_send_cb ? g_real_send_cb(self, cb_id, cb_data, cb_len) : 0;
 }
@@ -1118,6 +1118,7 @@ static int enter_pb_hook(void *self, unsigned long a, unsigned long b, int c)
 {
     g_in_still_pb = 1;
     Ls("EVT enter_pb\n");
+    poll_cfg();   /* v2.7: 进回放立即刷配置（菜单里刚开启也能生效） */
     dsb();
     return g_real_enter_pb(self, a, b, c);
 }
