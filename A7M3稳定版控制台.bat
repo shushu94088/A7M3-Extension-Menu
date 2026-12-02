@@ -142,15 +142,15 @@ echo 要求：相机固件 4.04、USB 连接、Zadig 已装 libusb-win32 驱动
 echo.
 call :PRECHECK
 if errorlevel 1 goto MENU
-echo [1/3] 上传快门音效 + 双显载荷 ...
+echo [1/4] 上传快门音效 + 双显载荷 ...
 "%PY%" "%ROOT%scripts\cam_prep_v2.py"
 if errorlevel 1 echo [!] 步骤 1 失败（见上方输出）
 echo.
-echo [2/3] 挂载 /tmp_bt 并安装双显载荷 ...
+echo [2/4] 挂载 /tmp_bt 并安装双显载荷 ...
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh"
 if errorlevel 1 echo [!] 步骤 2 失败（见上方输出）
 echo.
-echo [3/3] 注入插件（逐个，失败时不要重复注入）...
+echo [3/4] 注入插件（逐个，失败时不要重复注入）...
 set "INJFAIL="
 for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
   if exist "%ROOT%plugins\%%S" (
@@ -167,6 +167,9 @@ for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_t
     )
   )
 )
+echo.
+echo [4/4] 从你的相机导出 LUT 基线（仅保存到本机 tools\originals.bin）...
+"%PY%" "%ROOT%scripts\cam_pull_originals.py"
 echo.
 if defined INJFAIL (
   echo [X] 有插件注入失败！
@@ -245,7 +248,10 @@ call :DO_DEPS
 echo.
 call :DO_INJECT
 echo.
-call :DO_PRESETS
+call :DO_PULL
+"%PY%" "%ROOT%scripts\cam_pull_originals.py" 2>nul
+exit /b 0
+:DO_PRESETS
 echo.
 echo [OK] 全流程完成！打开相机 MENU 检查第 7 类「拓展菜单」
 pause

@@ -23,7 +23,15 @@ jl.libusb_backend = lambda: usb.backend.libusb0.get_backend()
 WSROOT = Path(os.environ.get('PKG', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
 ADF_LOCAL = WSROOT / 'custom_shutter.adf'
 if not ADF_LOCAL.is_file():
-    ADF_LOCAL = WSROOT / 'custom_shutter.adf'
+    # 首次使用：本地合成默认点击音（本项目原创合成，不随包分发音频样本）
+    try:
+        sys.path.insert(0, str(WSROOT / 'tools'))
+        import encode_adf
+        _data = encode_adf.click_adf()
+        ADF_LOCAL.write_bytes(_data)
+        print('[adf] 已本地合成默认点击音: %d B' % len(_data))
+    except Exception as _e:
+        print('[adf] 本地无样本且合成失败(%s)；可稍后用 [5] 导入自己的 .wav' % _e)
 PAYLOAD_LOCAL = WSROOT / 'plugins' / 'dual_hud_payload.bin'
 
 LOGS = [

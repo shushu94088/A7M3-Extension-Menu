@@ -79,6 +79,9 @@
 1. 运行 `tools\camtool-win\zadig-2.9.exe` → *Options → List All Devices*
 2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb-win32** → *Install*
 
+
+> 🚀 **首次使用零素材**：控制台 [2] 会自动 ① 在你电脑上**本地合成**一个默认快门点击音（原创合成，不随包分发音频）；② 注入后从**你自己的相机**导出 LUT 基线到 `tools/originals.bin`（仅存本机、会自动加入 .gitignore，不上传）。之后 [4] 导入 .cube 即可直接使用。
+
 ### 3. 一键注入（推荐：稳定版控制台）
 
 ```bat
