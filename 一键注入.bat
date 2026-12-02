@@ -57,37 +57,32 @@ if errorlevel 1 goto fail
 call :run2 "%SCRIPTS%\cam_shell.py" "%SCRIPTS%\inst_files.sh"
 if errorlevel 1 goto fail
 
-echo [1/7] extension menu (13 items) ...
+echo [1/6] extension menu (14 items) ...
 set PLUGIN_PATH=%PLUG%\m3_tab7d.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo [2/7] custom shutter sound ...
+echo [2/6] custom shutter sound ...
 set PLUGIN_PATH=%PLUG%\m3_sfx13.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo [3/7] menu touch ...
+echo [3/6] menu touch ...
 set PLUGIN_PATH=%PLUG%\m3_touch_cfg.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo [4/7] dual HUD ...
-set PLUGIN_PATH=%PLUG%\m3_dualhud.so
-call :run2 "%SCRIPTS%\cam_run_plugin.py"
-if errorlevel 1 goto fail
-
-echo [5/7] playback focus box ...
+echo [4/6] playback focus box ...
 set PLUGIN_PATH=%PLUG%\m3_pbfocus.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo [6/7] custom LUT engine ...
+echo [5/6] custom LUT engine ...
 set PLUGIN_PATH=%PLUG%\m3_lut.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
 
-echo [7/7] tab icon layout ...
+echo [6/6] tab icon layout ...
 set PLUGIN_PATH=%PLUG%\m3_tabicon.so
 call :run2 "%SCRIPTS%\cam_run_plugin.py"
 if errorlevel 1 goto fail
@@ -103,7 +98,7 @@ echo      e.g. python scripts\cam_shell.py "echo > /tmp/jiritsu/M3_OFF" then re-
 echo      all plugins sleep (GATE OFF in logs). Delete the file to resume.
 echo   2) boot_guard latch recovery (after crash loops): delete /tmp/jiritsu/m3bootguard.txt
 echo   3) FULL rollback: power off the camera - pure RAM plugins vanish (zero flash writes).
-echo === ALL DONE - MENU ext (3 pages / 13 items) ===
+echo === ALL DONE - MENU ext (3 pages / 14 items) ===
 pause
 exit /b 0
 

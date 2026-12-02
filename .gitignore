@@ -2,9 +2,25 @@
 __pycache__/
 *.pyc
 
-# 设备专属数据（每台相机不同，勿上传；导入工具会自动重新导出）
+# 设备专属数据（每台相机不同，勿上传；导入工具会自动从相机重新导出）
 tools/originals.bin
+tools/codec_tables.bin
+
+# 相机备份 / 转储 / 个人数据（严禁提交）
+tools/camtool-win/a7m3_Backup_real.bin
+tools/camtool-win/cam_dump/
+
+# 第三方二进制（Zadig 为 GPL，请从官方下载；不要随包分发）
+tools/camtool-win/zadig.exe
+
+# 来源不明的默认音效样本 / 双显载荷（改由用户自行导入或运行时导出）
+custom_shutter.adf
+plugins/dual_hud_payload.bin
+
+# Sony 升级数据（上游 MIT 代码可留，数据文件不随包）
+tools/camtool-win/Sony-PMCA-RE-master/updatershell/fdat/
 
 # 运行时产物
 *.log
 out_plugin.txt
+scripts/out/

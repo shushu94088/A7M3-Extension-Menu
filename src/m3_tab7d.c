@@ -2,14 +2,12 @@
  *
  * 第 1 页（6 项）：
  *   [0] 屏蔽曝光补偿波轮   开/关            proc 0x7f01
- *   [1] 水平仪与直方图同显 开/关            proc 0x7f02
  *   [2] 相册显示焦点位置   开/关            proc 0x7f03
  *   [3] 菜单触摸控制       开/关            proc 0x7f0a
  *   [4] 快门自定义音效     关闭/机械/电子/均 proc 0x7f04
  *   [5] 快门音效音量       低/中/高          proc 0x7f05
  * 第 2 页（6 项）：
  *   [6] 选择快门音效       内置+音效列表     proc 0x7f07
- *   [7] 试听当前快门音效   执行              proc 0x7f06
  *   [8] 刷新音效列表       执行+结果弹窗     proc 0x7f08（本地 /tmp/jiritsu/sounds + SD 卡 SFX/；v2.6 异步扫描）
  *   [9] 恢复全部默认设置   执行              proc 0x7f09
  *   [10] 自定义 LUT        关闭+LUT 列表     proc 0x7f0b
@@ -24,7 +22,7 @@
  *   - 自建 40B 节点树（Tab→Page→Item→Option），只改 root->children/count，原生 6 类零改动；
  *   - 文字：GEN_Label::setText GOT 钩子 → setTextDirect，合成 ID 0x7f01xxxx；
  *   - 选择行：原生弹窗 + harvest() 状态回读（子节点 state==2 的序号）；
- *   - 执行行（试听/恢复默认）：PAS_MenuListPopup::openMenuPopup GOT 钩子拦截并抑制弹窗；
+ *   - 执行行（刷新/恢复默认）：PAS_MenuListPopup::openMenuPopup GOT 钩子拦截并抑制弹窗；
  *     刷新行：拦截后重扫、更新结果文本、放行原生弹窗显示结果（同 A7R3 的结果弹窗）；
  *   - 状态持久化：/tmp/jiritsu/m3cfg2.bin（12B v2）+ 回写旧 m3cfg.bin（兼容旧插件）。
  *
@@ -73,7 +71,7 @@
 #define STR_ON        0x0204e109u
 #define STR_OFF       0x0204e0d2u
 
-#define NROWS         16u
+#define NROWS         14u
 #define PAGE_ROWS     6u        /* 原生单页可视上限 6 行（6+7 溢出裁行真机实证） */
 #define NPAGES        3u        /* 16 项拆 6+6+4 */
 #define MAX_PAGE_ROWS 6u
@@ -139,20 +137,22 @@ static unsigned int A_P_ITEM[NROWS][2] __attribute__((aligned(4)));
 static unsigned int A_P_OPT[NROWS][MAX_OPTS][2] __attribute__((aligned(4)));
 
 /* 各行选项数：开关×4 / 4 模式 / 3 音量 / 动态音效(ctor 改) / 执行 / 结果+确定 / 执行 / 动态 LUT(ctor 改) / 执行 / 结果+确定 */
-static unsigned int g_nopts[NROWS] = { 2, 2, 2, 2, 4, 3, 2, 1, 2, 1, 2, 1, 2, 13, 4, 3 };
+static unsigned int g_nopts[NROWS] = {
+    2, 2, 2, 4, 3, 2, 2, 1, 2, 1, 2, 13, 4, 3
+};
 
 static const char *g_title[NROWS] = {
-    "屏蔽曝光补偿波轮", "水平仪与直方图同显", "相册显示焦点位置", "菜单触摸控制",
-    "快门自定义音效", "快门音效音量", "选择快门音效", "试听当前快门音效",
+    "屏蔽曝光补偿波轮", "相册显示焦点位置", "菜单触摸控制",
+    "快门自定义音效", "快门音效音量", "选择快门音效",
     "刷新音效列表", "恢复全部默认设置",
     "自定义 LUT", "恢复原厂色彩",
     "快门次数", "构图比例遮罩", "遮罩浓度", "构图辅助线"
 };
 static const char *g_guide[NROWS] = {
-    "将曝光补偿拨盘输入固定为0防误触", "电子水平仪模式下同步显示实时直方图",
+    "将曝光补偿拨盘输入固定为0防误触",
     "回放照片时叠加标注对焦点位置", "支持触摸操作菜单大类翻页与弹窗",
     "设置自定义快门音的触发模式", "调节自定义快门音播放音量",
-    "选择内置或内存卡中的快门音效", "立即试听当前选择的快门音效",
+    "选择内置或内存卡中的快门音效",
     "重扫音效列表（SD: SFX/ 目录，异步）", "将所有增强开关与音效恢复默认",
     "选择机内色彩 LUT（关闭或自定义表）", "写回原厂色彩表",
     "按OK查看快门累计次数", "12档画幅参考遮罩辅助构图",
@@ -298,28 +298,26 @@ static void wr32(unsigned int a, unsigned int v)
 static void cfg_from_sel(void)
 {
     g_cfg.b[M3_CFGIDX_EV] = (g_sel[0] == 0u) ? 1u : 0u;
-    g_cfg.b[M3_CFGIDX_DUAL] = (g_sel[1] == 0u) ? 1u : 0u;
-    g_cfg.b[M3_CFGIDX_PBFOCUS] = (g_sel[2] == 0u) ? 1u : 0u;
-    g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[3] == 0u) ? 1u : 0u;
-    g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[4] & 3u);
-    g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[5] % 3u);
-    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[10] % 10u);
-    g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[13] % 13u);
-    g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[14] % 4u);
-    g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[15] % 3u);
+    g_cfg.b[M3_CFGIDX_PBFOCUS] = (g_sel[1] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[2] == 0u) ? 1u : 0u;
+    g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[3] & 3u);
+    g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[4] % 3u);
+    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[8] % 10u);
+    g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[11] % 13u);
+    g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[12] % 4u);
+    g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[13] % 3u);
 }
 static void sel_from_cfg(void)
 {
     g_sel[0] = g_cfg.b[M3_CFGIDX_EV] ? 0u : 1u;
-    g_sel[1] = g_cfg.b[M3_CFGIDX_DUAL] ? 0u : 1u;
-    g_sel[2] = g_cfg.b[M3_CFGIDX_PBFOCUS] ? 0u : 1u;
-    g_sel[3] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
-    g_sel[4] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
-    g_sel[5] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
-    g_sel[10] = g_cfg.b[M3_CFGIDX_LUT] % 10u;
-    g_sel[13] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
-    g_sel[14] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
-    g_sel[15] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
+    g_sel[1] = g_cfg.b[M3_CFGIDX_PBFOCUS] ? 0u : 1u;
+    g_sel[2] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
+    g_sel[3] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
+    g_sel[4] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
+    g_sel[8] = g_cfg.b[M3_CFGIDX_LUT] % 10u;
+    g_sel[11] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
+    g_sel[12] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
+    g_sel[13] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
 }
 static void apply_ev(void)
 {
@@ -557,7 +555,7 @@ static void set_scan_text(unsigned int n, int popup)
 static void read_cur(void)
 {
     char b[56];
-    g_sel[6] = 0;
+    g_sel[5] = 0;
     int fd = m3_open(SND_DIR "/cur.txt", M3_O_RDONLY);
     if (fd < 0) return;
     long n = m3_read(fd, b, 55);
@@ -565,18 +563,18 @@ static void read_cur(void)
     if (n <= 0) return;
     b[n] = 0;
     while (n > 0 && (b[n - 1] == '\n' || b[n - 1] == '\r' || b[n - 1] == ' ')) b[--n] = 0;
-    if (seq(b, "builtin")) { g_sel[6] = 0; return; }
+    if (seq(b, "builtin")) { g_sel[5] = 0; return; }
     for (unsigned int i = 0; i < g_nsnd; i++)
-        if (seq(b, g_stok[i])) { g_sel[6] = i + 1u; break; }
+        if (seq(b, g_stok[i])) { g_sel[5] = i + 1u; break; }
     /* 旧格式容错：去掉 .adf 后缀再配一次（历史 cur.txt 可能是裸名） */
-    if (g_sel[6] == 0u && n > 4 && ends_adf(b)) {
+    if (g_sel[5] == 0u && n > 4 && ends_adf(b)) {
         b[n - 4] = 0;
         for (unsigned int i = 0; i < g_nsnd; i++) {
             char t[52]; unsigned long l = slen(g_stok[i]), k = 0;
             for (; k < l && k < 47u; k++) t[k] = g_stok[i][k];
             t[k] = 0;
             if (l > 4 && t[l - 4] == '.') t[l - 4] = 0;
-            if (seq(b, t)) { g_sel[6] = i + 1u; break; }
+            if (seq(b, t)) { g_sel[5] = i + 1u; break; }
         }
     }
 }
@@ -710,10 +708,10 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
  * 值通道权威 = mgr set（实测全通）+ cfg_sync 显示同步；引擎弹窗的瞬态
  * state（如"SEL r=4 ->0"误吞）不得再污染 g_sel/配置——此处只把行的
  * selected 对齐到引擎 state 供渲染，值不同步。 */
-/* 动作行（无持久选中值、不参与 harvest/cfg 同步）：7 试听 / 8 刷新 / 9 恢复 / 11 原厂 / 12 快门次数 */
+/* 动作行（无持久选中值、不参与 harvest/cfg 同步）：刷新/恢复/原厂/快门次数/包围/多重曝光 */
 static int is_action_row(unsigned int r)
 {
-    return r == 7u || r == 8u || r == 9u || r == 11u || r == 12u;
+    return r == 5u || r == 6u || r == 8u || r == 9u;
 }
 static void harvest(void)
 {
@@ -760,13 +758,6 @@ static const char *lookup(unsigned int id)
 }
 
 /* ---------------- 动作行 ---------------- */
-static void do_audition(void)
-{
-    const char *cmd = "P\n";
-    int fd = m3_open(SFX_CMD_PATH, M3_O_WRONLY | M3_O_CREAT | M3_O_TRUNC);
-    if (fd >= 0) { m3_write(fd, cmd, 2); m3_close(fd); }
-    Ls("ACT audition\n");
-}
 /* v2.6：刷新 = 请求位 + rcv 节拍异步扫描
  * - UI 线程（弹窗/执行钩子）只置位，不做任何文件 IO → 永不卡死
  * - rcv 线程执行（Fsys 内部自锁 + busy 单飞防重入）
@@ -788,7 +779,7 @@ static void service_rescan(void)
     Ls("ACT rescan begin\n");
     scan_sounds();
     sd_scan_sfx_fsys();
-    if (g_sel[6] > g_nsnd) { g_sel[6] = 0; write_cur(0); }
+    if (g_sel[5] > g_nsnd) { g_sel[5] = 0; write_cur(0); }
     read_cur();
     set_scan_text(g_nsnd, 0);
     g_rescan_busy = 0;
@@ -838,10 +829,10 @@ static void write_lut_cmd(char op, const char *name);   /* 定义在 mgr 区块 
 static void do_reset(void)
 {
     unsigned int r, i;
-    g_sel[0] = 1u; g_sel[1] = 1u; g_sel[2] = 1u; g_sel[3] = 1u;
-    g_sel[4] = 0u; g_sel[5] = 1u; g_sel[6] = 0u;
-    g_sel[10] = 0u;
-    g_sel[13] = 0u; g_sel[14] = 1u; g_sel[15] = 1u;
+    g_sel[0] = 1u; g_sel[1] = 1u; g_sel[2] = 1u;
+    g_sel[3] = 0u; g_sel[4] = 1u; g_sel[5] = 0u;
+    g_sel[8] = 0u;
+    g_sel[11] = 0u; g_sel[12] = 1u; g_sel[13] = 1u;
     write_lut_cmd('R', 0);   /* LUT 关闭（= 恢复原厂色彩表） */
     for (r = 0; r < NROWS; r++) {
         unsigned int nopt = g_nopts[r];
@@ -887,16 +878,15 @@ static int row_for_proc(unsigned int proc)
 {
     switch (proc) {
     case 0x7f01u: return 0;
-    case 0x7f02u: return 1;
-    case 0x7f03u: return 2;
-    case 0x7f0au: return 3;
-    case 0x7f04u: return 4;
-    case 0x7f05u: return 5;
-    case 0x7f07u: return 6;
-    case 0x7f0bu: return 10;
-    case 0x7f0eu: return 13;
-    case 0x7f0fu: return 14;
-    case 0x7f10u: return 15;
+    case 0x7f03u: return 1;
+    case 0x7f0au: return 2;
+    case 0x7f04u: return 3;
+    case 0x7f05u: return 4;
+    case 0x7f07u: return 5;
+    case 0x7f0bu: return 8;
+    case 0x7f0eu: return 11;
+    case 0x7f0fu: return 12;
+    case 0x7f10u: return 13;
     default: return -1;
     }
 }
@@ -943,12 +933,12 @@ static int mgr_set_hook(void *self, unsigned proc, unsigned val)
     nopt = g_nopts[r];
     if (nopt == 0u) return 0;
     if (val >= nopt) val = nopt - 1u;
-    if (r == 6u && val > g_nsnd) val = g_nsnd;   /* 空槽不可选（isDisableVal 双保险） */
+    if (r == 5u && val > g_nsnd) val = g_nsnd;   /* 空槽不可选（isDisableVal 双保险） */
     if (g_sel[r] != val) {
         g_sel[r] = val;
         sync_row_nodes(r);
-        if (r == 6u) write_cur(val);
-        if (r == 10u) {
+        if (r == 5u) write_cur(val);
+        if (r == 8u) {
             if (val == 0u) write_lut_cmd('R', 0);
             else if (val - 1u < g_nluts) write_lut_cmd('L', g_lnames[val - 1u]);
         }
@@ -962,7 +952,6 @@ static int mgr_set_hook(void *self, unsigned proc, unsigned val)
 
 static int mgr_exec_hook(void *self, unsigned proc)
 {
-    if (proc == 0x7f06u) { do_audition(); return 0; }
     if (proc == 0x7f08u) { do_rescan(); return 0; }
     if (proc == 0x7f09u) { do_reset(); return 0; }
     if (proc == 0x7f0cu) { write_lut_cmd('R', 0); return 0; }
@@ -1016,17 +1005,14 @@ static int popup_hook(void *self, void *openinfo, unsigned int node)
 {
     if (g_logs < 24u) {
         g_logs++;
-        Ls("POPUP node="); Lh2(node); Lkv(" r7", node == (unsigned int)&N_ITEM[7][0]);
-        Lkv(" r8", node == (unsigned int)&N_ITEM[8][0]);
-        Lkv(" r9", node == (unsigned int)&N_ITEM[9][0]); Lnl();
+        Ls("POPUP node="); Lh2(node); Lnl();
     }
-    if (node == (unsigned int)&N_ITEM[7][0]) { do_audition(); return 0; }
-    if (node == (unsigned int)&N_ITEM[9][0]) { do_reset(); return 0; }
-    if (node == (unsigned int)&N_ITEM[11][0]) { write_lut_cmd('R', 0); Ls("ACT lut-restore\n"); return 0; }
-    if (node == (unsigned int)&N_ITEM[8][0]) {
+    if (node == (unsigned int)&N_ITEM[7][0]) { do_reset(); return 0; }
+    if (node == (unsigned int)&N_ITEM[9][0]) { write_lut_cmd('R', 0); Ls("ACT lut-restore\n"); return 0; }
+    if (node == (unsigned int)&N_ITEM[6][0]) {
         do_rescan();      /* v2.6: 只置请求位；放行弹窗显示上次结果，后台异步重扫 */
     }
-    if (node == (unsigned int)&N_ITEM[12][0]) {
+    if (node == (unsigned int)&N_ITEM[10][0]) {
         do_shutter_query();   /* 先读缓存计数，再放行原生弹窗显示结果 */
     }
     return g_real_popup ? g_real_popup(self, openinfo, node) : 0;
@@ -1189,20 +1175,19 @@ static void full_install(void)
         unsigned int proc = 0x7f01u;
         switch (r) {
         case 0: proc = 0x7f01u; opt_kind = 0; break;
-        case 1: proc = 0x7f02u; opt_kind = 0; break;
-        case 2: proc = 0x7f03u; opt_kind = 0; break;
-        case 3: proc = 0x7f0au; opt_kind = 0; break;
-        case 4: proc = 0x7f04u; opt_kind = 1; break;
-        case 5: proc = 0x7f05u; opt_kind = 2; break;
-        case 6: proc = 0x7f07u; opt_kind = 3; break;
-        case 7: proc = 0x7f06u; opt_kind = 4; break;
-        case 8: proc = 0x7f08u; opt_kind = 5; break;
-        case 9: proc = 0x7f09u; opt_kind = 4; break;
-        case 10: proc = 0x7f0bu; opt_kind = 6; break;
-        case 12: proc = 0x7f0du; opt_kind = 7; break;
-        case 13: proc = 0x7f0eu; opt_kind = 8; break;
-        case 14: proc = 0x7f0fu; opt_kind = 9; break;
-        case 15: proc = 0x7f10u; opt_kind = 10; break;
+        case 1: proc = 0x7f03u; opt_kind = 0; break;
+        case 2: proc = 0x7f0au; opt_kind = 0; break;
+        case 3: proc = 0x7f04u; opt_kind = 1; break;
+        case 4: proc = 0x7f05u; opt_kind = 2; break;
+        case 5: proc = 0x7f07u; opt_kind = 3; break;
+        case 6: proc = 0x7f08u; opt_kind = 5; break;
+        case 7: proc = 0x7f09u; opt_kind = 4; break;
+        case 8: proc = 0x7f0bu; opt_kind = 6; break;
+        case 9: proc = 0x7f0cu; opt_kind = 4; break;
+        case 10: proc = 0x7f0du; opt_kind = 7; break;
+        case 11: proc = 0x7f0eu; opt_kind = 8; break;
+        case 12: proc = 0x7f0fu; opt_kind = 9; break;
+        case 13: proc = 0x7f10u; opt_kind = 10; break;
         default: proc = 0x7f0cu; opt_kind = 4; break;
         }
         {
@@ -1273,7 +1258,7 @@ static void full_install(void)
     A_ROOT_CH[6] = (unsigned int)&N_TAB[0];
     wr32(root + 4u, (unsigned int)&A_ROOT_CH[0]);
     wr32(root + 8u, 7u);
-    Ls("mounted tab7d (3 pages / 16 rows)\nctor done\n");
+    Ls("mounted tab7d (pages="); Ld2(NPAGES); Ls(" rows="); Ld2(NROWS); Ls(")\nctor done\n");
 }
 
 __attribute__((constructor)) static void ctor(void)
