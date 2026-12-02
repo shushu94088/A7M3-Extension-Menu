@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.13
+title A7M3 拓展菜单 · 稳定版控制台 v2.14
 color 0A
 
 set "ROOT=%~dp0"
@@ -44,7 +44,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.13
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.14
 echo            14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -62,11 +62,12 @@ echo   [9] 检查 GitHub 更新
 echo   [G] 捐赠支持（打开 GitHub 捐赠页）
 echo   [S] 社区 / 关注（GitHub · QQ群 · 抖音）
 echo   [D] 安装 / 修复 USB 驱动（包内 zadig-2.9.exe）
+echo   [U] 检查相机 USB 连接 / 驱动状态（注入失败先看这个）
 echo   [0] 退出
 echo.
 echo ================================================================
 set "CHOICE="
-set /p "CHOICE=请输入后回车（1-8 / 9=更新 G=捐赠 S=社区 D=驱动 0=退出）: "
+set /p "CHOICE=请输入后回车（1-8 / 9=更新 G=捐赠 S=社区 D=驱动 U=USB诊断 0=退出）: "
 if "%CHOICE%"=="1" goto DEPS
 if "%CHOICE%"=="2" goto INJECT
 if "%CHOICE%"=="3" goto PRESETS
@@ -79,6 +80,7 @@ if "%CHOICE%"=="9" goto UPDATE
 if /i "%CHOICE%"=="g" goto DONATE
 if /i "%CHOICE%"=="s" goto SOCIAL
 if /i "%CHOICE%"=="d" goto DRIVER
+if /i "%CHOICE%"=="u" goto USBCHK
 if "%CHOICE%"=="0" goto EXIT
 echo 无效选择
 timeout /t 2 >nul
@@ -131,6 +133,19 @@ echo 要求：相机固件 4.04、USB 连接、Zadig 已装 libusb-win32 驱动
 echo.
 call :PRECHECK
 if errorlevel 1 goto MENU
+echo.
+echo [0/4] 检查相机 USB 连接...
+"%PY%" "%ROOT%tools\usb_check.py" --quick
+if errorlevel 1 (
+  echo.
+  echo [X] 没检测到可注入的 Sony 相机（054C:0D95 / 054C:0336）
+  echo     1. 相机：设置 - USB 连接 - 海量存储器（不要 MTP/自动）
+  echo     2. 控制台 [D] 用 Zadig 给 Sony 设备装 libusb-win32
+  echo     3. 换原装线/口; 关掉 Imaging Edge / PlayMemories
+  echo     详细诊断请按 [U] 检查 USB 设备
+  pause
+  goto MENU
+)
 echo [1/4] 上传快门音效（无样本时本地自动合成）...
 "%PY%" "%ROOT%scripts\cam_prep_v2.py"
 echo.
@@ -309,6 +324,16 @@ start "" "https://github.com/shushu94088/A7M3-Extension-Menu"
 pause
 goto MENU
 
+:USBCHK
+cls
+echo ================================================================
+echo            相机 USB 连接 / 驱动自检
+echo ================================================================
+"%PY%" "%ROOT%tools\usb_check.py"
+echo.
+echo 提示：注入需要「海量存储器」模式 + 054C:0D95 可见；失败先看上面的判断。
+pause
+goto MENU
 :DRIVER
 cls
 echo ================================================================
