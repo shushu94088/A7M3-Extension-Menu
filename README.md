@@ -5,7 +5,7 @@
 > 本项目涉及 USB 驱动安装与相机注入，每台电脑环境不同——AI 无法代替你判断现场状况。
 > 请认真阅读下方「快速上手」章节，按步骤亲自操作。遇到问题再问 AI（帮你分析原因，但操作由你完成）。
 
-# A7M3-Extension-Menu · 稳定版 v2.8
+# A7M3-Extension-Menu · 稳定版 v2.9
 
 **索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 14 项功能（3 页 6+6+2）+ 自定义 LUT**
 
@@ -38,6 +38,9 @@
 - **控制台 + 一键导入**：`A7M3稳定版控制台.bat`（数字菜单：依赖/注入 6 插件/预置滤镜/LUT/音效/清理/日志）、`一键注入.bat`（老流程，保留备选）与 `导入自定义LUT.bat`（.cube 拖入即用）
 
 ---
+
+**驱动工具（v9）**
+- ✅ 不再随包附带 `zadig.exe`（GPL 合规）：README 改为 **官方下载** 步骤；控制台新增 **[D] 安装/修复 USB 驱动**（显示步骤 + 打开 https://zadig.akeo.ie/）
 
 ## 📝 本次更新（v2.8）
 
@@ -76,7 +79,9 @@
 - **连接**：原装 USB 线；相机菜单 *设置 → USB 连接 → **海量存储器（Mass Storage）***
 
 ### 2. 安装 USB 驱动（一次性）
-1. 运行 `tools\camtool-win\zadig-2.9.exe` → *Options → List All Devices*
+本包**不附带 Zadig**（GPL 软件，请从官方获取；老版本里的 `zadig.exe` 已移除）：
+1. 打开 **https://zadig.akeo.ie/** 下载 **Zadig 2.9**（`zadig-2.9.exe`）；若你电脑里已有 `zadig-2.9.exe` 也可直接用
+2. 运行 → *Options → List All Devices*
 2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb-win32** → *Install*
 
 
@@ -252,7 +257,7 @@ A7M3-Extension-Menu/
 │  ├─ gen_color_styles.py    # 预置色彩风格生成器（12 款参数可复现）
 │  ├─ preset_import.py       # 预置滤镜批量导入引擎
 │  ├─ codec_tables.bin       # 坐标编解码表
-│  └─ camtool-win/           # USB/注入运行时（jiritsu + zadig + injector）
+│  └─ camtool-win/           # USB/注入运行时（jiritsu + injector；Zadig 请自行从官网下载）
 ├─ scripts/                  # 注入/上传/日志脚本
 ├─ src/                      # 全部插件源码（freestanding C）
 ├─ build_*.sh                # 各插件构建脚本
@@ -281,7 +286,7 @@ A7M3-Extension-Menu/
 | 提示 `No module named 'usb'` | 缺 pyusb | `python -m pip install pyusb` |
 | 提示 `No module named 'Crypto'` | 缺 pycryptodome（Sony USB 认证需） | `python -m pip install pycryptodome` |
 | 提示 `No module named 'libusb_package'` | 缺可选库 | `python -m pip install libusb-package`（新版已降级不强制） |
-| 找不到设备（0x0D95/0x0336） | USB 驱动没装 | Zadig 装 **libusb-win32** 驱动；换线/口；相机设海量存储器 |
+| 找不到设备（0x0D95/0x0336） | USB 驱动没装 | 从 https://zadig.akeo.ie/ 下载 Zadig 装 **libusb-win32** 驱动（控制台 [D] 有步骤）；换线/口；相机设海量存储器 |
 | `dlopen FAILED (handle=0)` | 分区满 / .so 损坏 | **断电重启**清缓存→重跑一键注入；反复出现看下方"分区满" |
 | `plugin: ('write', 268435471)` | 分区满 | 见下方"分区满"清理 |
 | 注入过程 USB 断连 | jiritsu 切换间隙 | 脚本自动重试（3次×5s）；持续失败重启相机 |

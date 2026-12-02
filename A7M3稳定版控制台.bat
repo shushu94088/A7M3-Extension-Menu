@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.8（14 项 / 3 页 · 更新检测）
+title A7M3 拓展菜单 · 稳定版控制台 v2.9（14 项 / 3 页 · 更新检测）
 color 0A
 
 set "ROOT=%~dp0"
@@ -54,7 +54,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.8
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.9
 echo           14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -71,11 +71,12 @@ echo   [8] 查看相机日志（排障）
 echo   [9] 检查 GitHub 更新（看是否有新版本）
 echo   [G] 捐赠支持（打开 GitHub 捐赠页）
 echo   [S] 社区 / 关注（GitHub · QQ群 · 抖音）
+echo   [D] 安装 / 修复 USB 驱动（打开 Zadig 下载页）
 echo   [0] 退出
 echo.
 echo ================================================================
 set "CHOICE="
-set /p "CHOICE=请输入后回车（1-8 / 9=更新 G=捐赠 S=社区 0=退出）: "
+set /p "CHOICE=请输入后回车（1-8 / 9=更新 G=捐赠 S=社区 D=驱动 0=退出）: "
 
 if "%CHOICE%"=="1" goto DEPS
 if "%CHOICE%"=="2" goto INJECT
@@ -88,6 +89,7 @@ if "%CHOICE%"=="8" goto LOGS
 if "%CHOICE%"=="9" goto UPDATE
 if /i "%CHOICE%"=="g" goto DONATE
 if /i "%CHOICE%"=="s" goto SOCIAL
+if /i "%CHOICE%"=="d" goto DRIVER
 if "%CHOICE%"=="0" goto EXIT
 echo 无效选择
 timeout /t 2 >nul
@@ -304,6 +306,24 @@ pause
 goto MENU
 
 rem ================================================================
+:DRIVER
+cls
+echo ================================================================
+echo            安装 / 修复 USB 驱动（Zadig，一次性）
+echo ================================================================
+echo  本包不附带 Zadig（GPL 软件），请从官方下载：
+echo     https://zadig.akeo.ie/
+echo.
+echo  步骤：
+echo   1. 下载 Zadig 2.9（zadig-2.9.exe）并运行
+echo   2. Options -^> List All Devices
+echo   3. 选中 Sony 相机（ILCE-7M3 / 054C:...）
+echo   4. 右侧驱动选 libusb-win32，点 Install / Reinstall
+echo   5. 装好后拔插 USB（或重启相机）
+echo.
+start "" "https://zadig.akeo.ie/"
+pause
+goto MENU
 :UPDATE
 cls
 echo === 检查 GitHub 更新 ===
