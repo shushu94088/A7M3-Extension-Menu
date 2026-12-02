@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.12
+title A7M3 拓展菜单 · 稳定版控制台 v2.13
 color 0A
 
 set "ROOT=%~dp0"
@@ -44,7 +44,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.12
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.13
 echo            14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -155,6 +155,9 @@ for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_t
   )
 )
 echo.
+echo [检查] 插件映射段数（期望 18 = 6 插件 x 3 段；少于此说明有插件没注入成功）...
+"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
+echo.
 echo [4/4] 从你的相机导出 LUT 基线（仅保存到本机 tools\originals.bin）...
 "%PY%" "%ROOT%scripts\cam_pull_originals.py"
 echo.
@@ -241,6 +244,10 @@ for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_t
   )
 )
 "%PY%" "%ROOT%scripts\cam_pull_originals.py" >nul 2>&1
+echo.
+echo [检查] 插件映射段数（期望 18 = 6 插件 x 3 段；少于此说明有插件没注入成功）...
+"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
+echo.
 exit /b 0
 
 :CLEAN

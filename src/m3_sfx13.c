@@ -178,6 +178,10 @@ static int g_fsys_tried = 0;
 static volatile int g_play_busy = 0;
 /* v2.2-rollback：1.5s 簇内去重基准（burst 改造前的唯一去重，真机"正常"行为） */
 static volatile long g_last_play_ms = 0;
+/* v2.13: 快门去重按"事件参数"而非死等 1.5s —— 同参数回调=同一张照片的簇 */
+static volatile unsigned int g_exif_a_last = 0, g_exif_b_last = 0;
+static volatile int g_exif_have_last = 0;
+static volatile unsigned int g_play_retry = 0;
 
 #if SFX_BURST_EXPERIMENTAL
 /* ---- burst 去重状态机（ZV-E10 zvp_sound.c:1784-1851 移植，两处简化）----
@@ -690,6 +694,14 @@ static void play(const char *src, long d)
         int rc_r;
         Ls("PRE req src="); Ls(src); Lnl();
         rc_r = f_adf_request(g_adf_ch, 1u, 0u, CUSTOM_KIND_ID, 0u);
+        if (rc_r != 0) {
+            /* v2.13: 偶发 r=1（通道忙/请求被拒）→ 等 20ms 重试一次 */
+            long t0 = now_ms();
+            g_play_retry++;
+            while (now_ms() - t0 < 20) { }
+            rc_r = f_adf_request(g_adf_ch, 1u, 0u, CUSTOM_KIND_ID, 0u);
+            Ls("PLAY RETRY r="); Lkh("", (unsigned int)rc_r); Lkd(" cnt", g_play_retry); Lnl();
+        }
         Ls("POST req\n");
         g_plays++;
         Ls("PLAY src="); Ls(src); Lkd(" d", (unsigned int)(d < 0 ? 0 : d));
@@ -755,15 +767,19 @@ static int exif_hook(unsigned int a, unsigned int b)
         long t = now_ms();
         long d = (g_last_play_ms != 0) ? (t - g_last_play_ms) : -1;
         int es = is_eshutter();
+        int same_evt = (g_exif_have_last && a == g_exif_a_last && b == g_exif_b_last);
+        g_exif_a_last = a; g_exif_b_last = b; g_exif_have_last = 1;
         if (!sfx_should_trigger(g_sfx_mode, es)) {
             g_mode_skip++;
             if (g_mode_skip < 40u) { Ls("SKIP mode"); Lkd(" mode", g_sfx_mode); Lkd(" es", (unsigned int)es); Lnl(); }
-        } else if (g_last_play_ms != 0 && d < 1500) {
-            Ls("SKIP"); Lkd(" d", (unsigned int)d); Lkd(" shots", g_shots); Lnl();
+        } else if (g_last_play_ms != 0 && (d < 300 || (d < 1500 && same_evt))) {
+            /* v2.13: <300ms 视为同一张照片的回调簇；300ms~1.5s 仅在"
+             * 事件参数完全相同"时才判重 —— 快速连按/1s 间隔不再被吞 */
+            Ls("SKIP"); Lkd(" d", (unsigned int)d); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
         } else {
             g_last_play_ms = t;
             play("exif", d);
-            Ls("SHOT"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" shots", g_shots); Lnl();
+            Ls("SHOT"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
         }
     }
     return rv;
