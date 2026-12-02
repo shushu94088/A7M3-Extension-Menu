@@ -3,6 +3,15 @@
 > 本项目涉及 USB 驱动安装与相机注入，每台电脑环境不同——AI 无法代替你判断现场状况。
 > 请认真阅读下方「快速上手」章节，按步骤亲自操作。遇到问题再问 AI（帮你分析原因，但操作由你完成）。
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0"></a>
+  <a href="#-风险与兼容性"><img src="https://img.shields.io/badge/安全性-零Flash零.text-brightgreen?style=flat-square" height="20" alt="Safe"></a>
+  <img src="https://img.shields.io/badge/平台-Sony%20A7M3%204.04-black?style=flat-square" height="20" alt="Platform">
+  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/stargazers"><img src="https://img.shields.io/github/stars/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Stars"></a>
+  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/issues"><img src="https://img.shields.io/github/issues/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Issues"></a>
+  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
+</p>
+
 <h1 align="center">A7M3-Extension-Menu · 稳定版 v2.14</h1>
 
 <p align="center">
