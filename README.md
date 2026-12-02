@@ -1,10 +1,7 @@
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0"></a>
-  <a href="#-安全红线"><img src="https://img.shields.io/badge/安全性-零Flash零.text-brightgreen?style=flat-square" height="20" alt="Safe"></a>
-  <img src="https://img.shields.io/badge/平台-Sony%20A7M3%204.04-black?style=flat-square" height="20" alt="Platform">
-  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/stargazers"><img src="https://img.shields.io/github/stars/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Stars"></a>
-  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
-</p>
+> [!IMPORTANT]
+> **请自己动手操作，不要让 AI 代劳。**
+> 本项目涉及 USB 驱动安装与相机注入，每台电脑环境不同——AI 无法代替你判断现场状况。
+> 请认真阅读下方「快速上手」章节，按步骤亲自操作。遇到问题再问 AI（帮你分析原因，但操作由你完成）。
 
 <h1 align="center">A7M3-Extension-Menu · 稳定版 v2.14</h1>
 
@@ -21,24 +18,11 @@
   <a href="#-自定义-lut">LUT</a> ·
   <a href="#-编译说明">编译</a> ·
   <a href="#-常见问题排障">排障</a> ·
-  <a href="#-社群交流">社群</a>
+  <a href="#-社群交流">社群</a> ·
+  <a href="#-捐赠-token-助力开发">捐赠</a>
 </p>
 
 > **纯 RAM 注入**：零 Flash 写入、零 `.text` 补丁、断电重启 100% 恢复原厂。仅支持 **ILCE-7M3 固件 4.04**。
-
-**索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 14 项功能（3 页 6+6+2）+ 自定义 LUT**
-
-<p>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
-  <a href="#-安全红线"><img src="https://img.shields.io/badge/安全性-零Flash零.text-brightgreen?style=flat-square" height="20" alt="Safe"></a>
-  <img src="https://img.shields.io/badge/平台-Sony%20A7M3%204.04-black?style=flat-square" height="20" alt="Platform">
-  <a href="../../stargazers"><img src="https://img.shields.io/github/stars/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Stars"></a>
-  <a href="../../issues"><img src="https://img.shields.io/github/issues/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="GitHub Issues"></a>
-</p>
-
-[English](README.en.md) · [✨ 核心亮点](#-核心亮点) · [🚀 快速上手](#-快速上手) · [🎛️ 功能一览](#️-功能一览) · [🔊 自定义快门声](#-自定义快门声) · [🎨 自定义 LUT](#-自定义-lut) · [🛠️ 编译说明](#️-编译说明) · [💬 社群交流](#-社群交流) · [☕ 捐赠 Token 助力开发](#-捐赠-token-助力开发) · [🙏 致谢](#-致谢)
-
-</div>
 
 ---
 
