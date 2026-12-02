@@ -93,7 +93,12 @@ if defined MISS (
   echo.
   echo [X] 安装包不完整！以下文件缺失：
   echo    !MISS!
-  echo     解决：重新下载完整压缩包，右键「全部解压」到新文件夹。
+  echo.
+  echo     当前目录: "%ROOT%"
+  echo     解决：
+  echo       1. 确认上面目录里能看到 plugins\ scripts\ tools\ 三个文件夹（bat 要和它们同级）
+  echo       2. 不要只复制 .bat 单独运行；不要双击压缩包里的 bat（Windows 只临时解压单个文件）
+  echo       3. 正确做法：右键 zip -> 全部解压到新文件夹 -> 进入新文件夹双击 bat
   pause
   exit /b 1
 )
