@@ -22,18 +22,18 @@ if not defined PY (
 
 title A7M3 Custom Shutter Sound Import
 echo ============================================
-echo   A7M3 自定义快门声一键导入
-echo   用法: 拖 .wav / .adf 文件到本窗口或本脚本上
-echo   或把文件放进 sounds\ 文件夹后双击本脚本(批量导入)
+echo   A7M3 �Զ��������һ������
+echo   �÷�: �� .wav / .adf �ļ��������ڻ򱾽ű���
+echo   ����ļ��Ž� sounds\ �ļ��к�˫�����ű�(��������)
 echo ============================================
 echo.
 
 set FILES=%*
 if "%FILES%"=="" (
   if not exist "%ROOT%sounds" mkdir "%ROOT%sounds"
-  echo [批量模式] 导入 sounds\ 文件夹下全部 .wav/.adf ...
+  echo [����ģʽ] ���� sounds\ �ļ�����ȫ�� .wav/.adf ...
 ) else (
-  echo [单文件模式] 导入指定文件 ...
+  echo [���ļ�ģʽ] ����ָ���ļ� ...
 )
 
 "%PY%" "%ROOT%tools\sound_import.py" %*
@@ -44,6 +44,6 @@ exit /b 0
 
 :fail
 echo.
-echo [FAIL] 导入未完成（检查相机 USB 连接与文件路径）
+echo [FAIL] ����δ��ɣ������� USB �������ļ�·����
 pause
 exit /b 1
