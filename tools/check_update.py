@@ -11,7 +11,7 @@ import re
 import sys
 import urllib.request
 
-VERSION = "2.11"
+VERSION = "2.12"
 REPO = "shushu94088/A7M3-Extension-Menu"
 API_RELEASE = "https://api.github.com/repos/%s/releases/latest" % REPO
 API_TAGS = "https://api.github.com/repos/%s/tags?per_page=1" % REPO

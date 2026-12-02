@@ -158,6 +158,10 @@ static phyc_ctor_fn f_phyc_ctor; static phyc_getlog_fn f_phyc_getlog; static phy
 static unsigned int g_dmm_handle = 0, g_phy = 0, g_size = 0;
 static void *g_va = 0;
 static unsigned int g_enc_len = 0;
+/* v2.12: 换曲热重载状态（菜单改 cur.txt 后下一次发声自动重载 ADF） */
+static unsigned int g_cap = 0;          /* ADF 数据区容量 */
+static char g_cur_tok[56];              /* 当前曲目令牌快照 */
+static int g_cur_known = 0;
 static unsigned char g_adf_ch[0x40] __attribute__((aligned(16)));
 static int g_ready = 0;
 static volatile unsigned int g_plays = 0, g_text_calls = 0;
@@ -610,6 +614,61 @@ static unsigned load_adf(unsigned char *out, unsigned cap)
     }
 }
 
+/* v2.12: 读 /tmp/jiritsu/sounds/cur.txt 令牌；返回长度（0=无文件/空） */
+static int read_cur_tok(char *out, unsigned cap)
+{
+    long n;
+    int fd = m3_open("/tmp/jiritsu/sounds/cur.txt", M3_O_RDONLY);
+    out[0] = 0;
+    if (fd < 0) return 0;
+    n = m3_read(fd, out, (unsigned long)(cap - 1u));
+    m3_close(fd);
+    if (n <= 0) return 0;
+    out[n] = 0;
+    while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r' || out[n - 1] == ' ')) out[--n] = 0;
+    return (int)n;
+}
+
+static int tok_eq(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == 0 && *b == 0;
+}
+
+/* v2.12: cur.txt 变化 → 重新载入 ADF 并重注册（菜单换曲立即生效）
+ * 只换数据不重建通道：沿用 g_adf_ch + g_dmm_handle，重注册长度即可。 */
+static void reload_if_changed(void)
+{
+    char tok[56];
+    unsigned char adf[0x40];
+    unsigned char *buf;
+    unsigned cap, len, k;
+    int rc;
+
+    if (!g_ready || !g_va) return;
+    if (read_cur_tok(tok, sizeof(tok)) == 0) return;      /* 无 cur.txt：保持当前音 */
+    if (g_cur_known && tok_eq(tok, g_cur_tok)) return;    /* 未变化 */
+
+    k = 0;
+    while (tok[k] && k < 55u) { g_cur_tok[k] = tok[k]; k++; }
+    g_cur_tok[k] = 0;
+    g_cur_known = 1;
+
+    buf = (unsigned char *)g_va;
+    cap = g_cap;
+    len = load_adf(buf, cap);
+    if (len < 64u) len = gen_click(buf, cap);
+    if (len < 64u) { Ls("RELOAD fail\n"); return; }
+
+    memzero(adf, sizeof(adf));
+    f_adf_ctor(adf, ADF_UNIT_ID);
+    rc = f_adf_settable(adf, APP_UNIT_TYPE, (unsigned short)g_dmm_handle, 0u, len,
+                        (unsigned char)CUSTOM_KIND_ID, 6u, 1u);
+    f_adf_dtor(adf);
+    g_enc_len = len;
+    Ls("RELOAD '"); Ls(g_cur_tok); Ls("' len="); Lkd("", len); Lkh(" rc", (unsigned int)rc); Lnl();
+}
+
 static void apply_volume(void)
 {
     unsigned int lv = g_vol_level % 3u;
@@ -624,6 +683,7 @@ static void apply_volume(void)
 static void play(const char *src, long d)
 {
     if (!g_ready) return;
+    reload_if_changed();   /* v2.12: 菜单换曲后第一次发声前重载 */
     if (!cas_try(&g_play_busy)) { Ls("PLAY busy drop src="); Ls(src); Lnl(); return; }
     apply_volume();
     {
@@ -980,6 +1040,7 @@ __attribute__((constructor)) static void ctor(void)
 
     unsigned char *buf = (unsigned char *)g_va;
     unsigned cap = (alc.size > 65536u) ? 65536u : alc.size;
+    g_cap = cap;                                        /* v2.12: 记容量供换曲重载 */
     g_enc_len = load_adf(buf, cap);
     if (g_enc_len == 0u) {
         g_enc_len = gen_click(buf, cap);
@@ -988,6 +1049,16 @@ __attribute__((constructor)) static void ctor(void)
         Ls("ENC custom adf\n");
     }
     if (g_enc_len < 64u) { f_phyc_dtor(pmem); return; }
+    {   /* v2.12: 启动时快照当前曲目令牌 */
+        char t[56];
+        if (read_cur_tok(t, sizeof(t)) > 0) {
+            unsigned k = 0;
+            while (t[k] && k < 55u) { g_cur_tok[k] = t[k]; k++; }
+            g_cur_tok[k] = 0;
+            g_cur_known = 1;
+            Ls("CUR tok='"); Ls(g_cur_tok); Ls("'\n");
+        }
+    }
 
     unsigned char adf[0x40]; memzero(adf, sizeof(adf));
     f_adf_ctor(adf, ADF_UNIT_ID);
