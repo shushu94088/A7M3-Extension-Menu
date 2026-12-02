@@ -1,11 +1,30 @@
-<div align="center">
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0"></a>
+  <a href="#-安全红线"><img src="https://img.shields.io/badge/安全性-零Flash零.text-brightgreen?style=flat-square" height="20" alt="Safe"></a>
+  <img src="https://img.shields.io/badge/平台-Sony%20A7M3%204.04-black?style=flat-square" height="20" alt="Platform">
+  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/stargazers"><img src="https://img.shields.io/github/stars/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Stars"></a>
+  <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
+</p>
 
-> [!IMPORTANT]
-> **请自己动手操作，不要让 AI 代劳。**
-> 本项目涉及 USB 驱动安装与相机注入，每台电脑环境不同——AI 无法代替你判断现场状况。
-> 请认真阅读下方「快速上手」章节，按步骤亲自操作。遇到问题再问 AI（帮你分析原因，但操作由你完成）。
+<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.14</h1>
 
-# A7M3-Extension-Menu · 稳定版 v2.14
+<p align="center">
+  <b>索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件</b><br>
+  原生第 7 大类 14 项功能（3 页 6+6+2）· 自定义 LUT · 自定义快门音效
+</p>
+
+<p align="center">
+  <a href="#-核心亮点">核心亮点</a> ·
+  <a href="#-快速上手">快速上手</a> ·
+  <a href="#-功能一览">功能一览</a> ·
+  <a href="#-自定义快门声">快门声</a> ·
+  <a href="#-自定义-lut">LUT</a> ·
+  <a href="#-编译说明">编译</a> ·
+  <a href="#-常见问题排障">排障</a> ·
+  <a href="#-社群交流">社群</a>
+</p>
+
+> **纯 RAM 注入**：零 Flash 写入、零 `.text` 补丁、断电重启 100% 恢复原厂。仅支持 **ILCE-7M3 固件 4.04**。
 
 **索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 14 项功能（3 页 6+6+2）+ 自定义 LUT**
 
