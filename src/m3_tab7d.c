@@ -12,7 +12,7 @@
  *   [9] 恢复全部默认设置   执行              proc 0x7f09
  *   [10] 自定义 LUT        关闭+LUT 列表     proc 0x7f0b
  *   [11] 恢复原厂色彩      执行              proc 0x7f0c
- * 第 3 页（1 项）：
+ * 第 3 页（2 项）：
  *   [12] 快门次数          查询+结果弹窗     proc 0x7f0d（缓存 /tmp/jiritsu/m3shutter.txt，m3_pbfocus 写入）
  *
  * 分页教训（2026-11-30 真机）：原生单页可视上限 6 行，6+7 分页时第 2 页第 7 行被
@@ -302,7 +302,7 @@ static void cfg_from_sel(void)
     g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[2] == 0u) ? 1u : 0u;
     g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[3] & 3u);
     g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[4] % 3u);
-    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[8] % 10u);
+    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[8] % 17u);
     g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[11] % 13u);
     g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[12] % 4u);
     g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[13] % 3u);
@@ -314,7 +314,7 @@ static void sel_from_cfg(void)
     g_sel[2] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
     g_sel[3] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
     g_sel[4] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
-    g_sel[8] = g_cfg.b[M3_CFGIDX_LUT] % 10u;
+    g_sel[8] = g_cfg.b[M3_CFGIDX_LUT] % 17u;
     g_sel[11] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
     g_sel[12] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
     g_sel[13] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
@@ -711,12 +711,12 @@ static void build_row(unsigned int vptr, unsigned int r, unsigned int o0, unsign
 /* 动作行（无持久选中值、不参与 harvest/cfg 同步）：刷新/恢复/原厂/快门次数/包围/多重曝光 */
 static int is_action_row(unsigned int r)
 {
-    return r == 5u || r == 6u || r == 8u || r == 9u;
+    return r == 6u || r == 7u || r == 9u || r == 10u;
 }
 static void harvest(void)
 {
     unsigned int r, i;
-    for (r = 0; r < NROWS; r++) {          /* 选择行 0..6,10；动作行 7/8/9/11/12 不回读 */
+    for (r = 0; r < NROWS; r++) {          /* 选择行 0..5,8,11..13；动作行 6/7/9/10 不回读 */
         unsigned int nopt = g_nopts[r];
         int want = -1;
         if (is_action_row(r)) continue;
@@ -1137,12 +1137,12 @@ static void full_install(void)
     g_rescan_req = 1;   /* v2.6: SD 首扫走 rcv 异步（构造期不做 SD IO） */
     read_cur();
     set_scan_text(g_nsnd, 0);
-    g_nopts[6] = MAX_OPTS;                 /* 恒建满槽 17（内置 1 + 音效 16）；空槽由 mgr_dis2 隐藏
+    g_nopts[5] = MAX_OPTS;                 /* 恒建满槽 17（内置 1 + 音效 16）；空槽由 mgr_dis2 隐藏
                                           * （A7R3 "静态槽表 + isDisableVal 空槽隐藏" 同款，
                                           *   避免回调里重建节点——doc 31 红线） */
-    if (g_nopts[6] > MAX_OPTS) g_nopts[6] = MAX_OPTS;
-    g_nopts[10] = g_nluts + 1u;            /* 关闭 1 + 实际 LUT 数 */
-    if (g_nopts[10] > MAX_OPTS) g_nopts[10] = MAX_OPTS;
+    if (g_nopts[5] > MAX_OPTS) g_nopts[5] = MAX_OPTS;
+    g_nopts[8] = g_nluts + 1u;            /* 关闭 1 + 实际 LUT 数 */
+    if (g_nopts[8] > MAX_OPTS) g_nopts[8] = MAX_OPTS;
 
     root = g_vu2 + ROOT_OFF;
     ch = rd(root + 4u);
@@ -1169,7 +1169,7 @@ static void full_install(void)
         vptr = rd(item0);
     }
 
-    /* 10 行 */
+    /* 14 行（3 页 6+6+2） */
     for (r = 0; r < NROWS; r++) {
         unsigned int opt_kind;
         unsigned int proc = 0x7f01u;
@@ -1200,7 +1200,7 @@ static void full_install(void)
         A_PAGE_CH[r / PAGE_ROWS][r % PAGE_ROWS] = (unsigned int)&N_ITEM[r][0];
     }
 
-    /* 三页（6+6+1） */
+    /* 三页（6+6+2） */
     for (p = 0; p < NPAGES; p++) {
         unsigned int nrows = ((p + 1u) * PAGE_ROWS <= NROWS) ? PAGE_ROWS : (NROWS - p * PAGE_ROWS);
         unsigned int n = copy_props(rd(page0 + 0x0cu), A_R_PAGE[p], A_P_PAGE[p], ID_TAB, 0u, 0u);
