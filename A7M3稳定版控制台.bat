@@ -71,7 +71,7 @@ echo   [8] 查看相机日志（排障）
 echo   [9] 检查 GitHub 更新（看是否有新版本）
 echo   [G] 捐赠支持（打开 GitHub 捐赠页）
 echo   [S] 社区 / 关注（GitHub · QQ群 · 抖音）
-echo   [D] 安装 / 修复 USB 驱动（打开 Zadig 下载页）
+echo   [D] 安装 / 修复 USB 驱动（包内 zadig-2.9.exe）
 echo   [0] 退出
 echo.
 echo ================================================================
