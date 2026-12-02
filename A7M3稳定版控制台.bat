@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.9（14 项 / 3 页 · 更新检测）
+title A7M3 拓展菜单 · 稳定版控制台 v2.10（14 项 / 3 页 · 更新检测）
 color 0A
 
 set "ROOT=%~dp0"
@@ -54,7 +54,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.9
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.10
 echo           14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -309,19 +309,22 @@ rem ================================================================
 :DRIVER
 cls
 echo ================================================================
-echo            安装 / 修复 USB 驱动（Zadig，一次性）
+echo            安装 / 修复 USB 驱动（Zadig 2.9，一次性）
 echo ================================================================
-echo  本包不附带 Zadig（GPL 软件），请从官方下载：
-echo     https://zadig.akeo.ie/
-echo.
+echo  本包已附带官方 Zadig（GPL-3.0，源码 github.com/pbatard/libwdi）。
 echo  步骤：
-echo   1. 下载 Zadig 2.9（zadig-2.9.exe）并运行
+echo   1. 运行 tools\camtool-win\zadig-2.9.exe（需管理员）
 echo   2. Options -^> List All Devices
 echo   3. 选中 Sony 相机（ILCE-7M3 / 054C:...）
-echo   4. 右侧驱动选 libusb-win32，点 Install / Reinstall
+echo   4. 驱动选 libusb-win32，点 Install / Reinstall
 echo   5. 装好后拔插 USB（或重启相机）
 echo.
-start "" "https://zadig.akeo.ie/"
+if exist "%ROOT%tools\camtool-win\zadig-2.9.exe" (
+  start "" "%ROOT%tools\camtool-win\zadig-2.9.exe"
+) else (
+  echo [i] 包内未找到 zadig-2.9.exe，改为打开官方下载页
+  start "" "https://zadig.akeo.ie/"
+)
 pause
 goto MENU
 :UPDATE

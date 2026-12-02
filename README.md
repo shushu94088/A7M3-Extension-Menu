@@ -5,7 +5,7 @@
 > 本项目涉及 USB 驱动安装与相机注入，每台电脑环境不同——AI 无法代替你判断现场状况。
 > 请认真阅读下方「快速上手」章节，按步骤亲自操作。遇到问题再问 AI（帮你分析原因，但操作由你完成）。
 
-# A7M3-Extension-Menu · 稳定版 v2.9
+# A7M3-Extension-Menu · 稳定版 v2.10
 
 **索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件 · 原生第 7 大类 14 项功能（3 页 6+6+2）+ 自定义 LUT**
 
@@ -41,6 +41,10 @@
 
 **驱动工具（v9）**
 - ✅ 不再随包附带 `zadig.exe`（GPL 合规）：README 改为 **官方下载** 步骤；控制台新增 **[D] 安装/修复 USB 驱动**（显示步骤 + 打开 https://zadig.akeo.ie/）
+
+**Zadig 已放回包内**
+- ✅ `tools/camtool-win/zadig-2.9.exe`（官方 2.9.788，GPL-3.0 原样再分发；附 `ZADIG-NOTICE.txt` 与源码链接）
+- ✅ 控制台 [D] 优先启动包内 Zadig；README 驱动步骤恢复为包内路径
 
 ## 📝 本次更新（v2.8）
 
@@ -79,9 +83,9 @@
 - **连接**：原装 USB 线；相机菜单 *设置 → USB 连接 → **海量存储器（Mass Storage）***
 
 ### 2. 安装 USB 驱动（一次性）
-本包**不附带 Zadig**（GPL 软件，请从官方获取；老版本里的 `zadig.exe` 已移除）：
-1. 打开 **https://zadig.akeo.ie/** 下载 **Zadig 2.9**（`zadig-2.9.exe`）；若你电脑里已有 `zadig-2.9.exe` 也可直接用
-2. 运行 → *Options → List All Devices*
+本包已附带官方 **Zadig 2.9**：`tools\camtool-win\zadig-2.9.exe`（GPL-3.0，原样再分发；源码 https://github.com/pbatard/libwdi ，声明见 `tools\camtool-win\ZADIG-NOTICE.txt`；若不便使用也可从 https://zadig.akeo.ie/ 下载同版本覆盖）：
+1. 运行 `tools\camtool-win\zadig-2.9.exe`（需管理员）
+2. *Options → List All Devices*
 2. 选中 Sony 设备（VID:PID `054C:0D95`），Driver 选 **libusb-win32** → *Install*
 
 
@@ -257,7 +261,7 @@ A7M3-Extension-Menu/
 │  ├─ gen_color_styles.py    # 预置色彩风格生成器（12 款参数可复现）
 │  ├─ preset_import.py       # 预置滤镜批量导入引擎
 │  ├─ codec_tables.bin       # 坐标编解码表
-│  └─ camtool-win/           # USB/注入运行时（jiritsu + injector；Zadig 请自行从官网下载）
+│  └─ camtool-win/           # USB/注入运行时（jiritsu + injector + zadig-2.9.exe）
 ├─ scripts/                  # 注入/上传/日志脚本
 ├─ src/                      # 全部插件源码（freestanding C）
 ├─ build_*.sh                # 各插件构建脚本

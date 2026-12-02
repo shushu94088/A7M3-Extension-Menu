@@ -1,0 +1,15 @@
+Zadig 2.9.788  (zadig-2.9.exe)  — 第三方组件声明
+================================================================
+版权:   (C) Pete Batard / Akeo Consulting  <https://zadig.akeo.ie/>
+许可证: GNU General Public License v3（GPL-3.0）
+        许可证全文见本项目根目录 LICENSE 文件，或 https://www.gnu.org/licenses/gpl-3.0.txt
+对应源码: https://github.com/pbatard/libwdi  （Zadig 的官方源码仓库）
+
+本发布包按「原样、未修改」再分发官方签名的 Zadig 2.9 二进制（用于安装 libusb-win32 驱动）。
+SHA-256: 4ECAA95DF3DA3621486A043AEF8B3050B8BAFE7C901402871E816229EF82039B
+
+Zadig 的官方数字签名（仅作来源校验，非本项目背书）：
+  Signer: CN=Akeo Consulting, O=Akeo Consulting, C=IE
+  Issuer: CN=Sectigo Public Code Signing CA EV R36
+
+如你所在地区/场景不便使用随包版本，可自行从 https://zadig.akeo.ie/ 下载同一版本覆盖本文件。

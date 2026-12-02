@@ -5,6 +5,7 @@
 
 | 组件 | 位置 | 许可证 | 说明 |
 |---|---|---|---|
+| Zadig 2.9（zadig-2.9.exe） | `tools/camtool-win/zadig-2.9.exe` | **GPL-3.0** | USB 驱动安装器，官方二进制原样再分发；源码 https://github.com/pbatard/libwdi ；许可证全文见 LICENSE；SHA-256 `4ECAA95DF3DA3621486A043AEF8B3050B8BAFE7C901402871E816229EF82039B` |
 | Sony-PMCA-RE（ma1co） | `tools/camtool-win/Sony-PMCA-RE-master/` | MIT | Sony 相机 USB (PTP/PMCA) 协议实现；仅用于与相机通信（服务模式认证/文件读写/注入通道） |
 | pyusb | Python 依赖（由用户 pip 安装） | BSD-3-Clause | USB 访问库，不在包内分发 |
 | pycryptodome | Python 依赖（由用户 pip 安装） | Public Domain / BSD-2-Clause | Sony USB 认证所需加密库，不在包内分发 |
@@ -25,8 +26,7 @@ LUT 等素材，其版权与使用授权由您自行负责；请确保拥有合�
 
 ## Zadig 驱动安装
 
-本包不再附带 `zadig.exe`（Zadig 为 GPL-3.0 软件）。请从官方渠道获取：
-https://zadig.akeo.ie/ ，并按 README「安装 USB 驱动」章节安装 libusb-win32。
+本包附带官方 Zadig 2.9 二进制（GPL-3.0，原样再分发，源码 https://github.com/pbatard/libwdi ，声明见 `tools/camtool-win/ZADIG-NOTICE.txt`）。若不便使用随包版本，可自行从 https://zadig.akeo.ie/ 下载同版本。
 
 ## 商标声明
 
