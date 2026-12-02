@@ -182,6 +182,13 @@ static volatile long g_last_play_ms = 0;
 static volatile unsigned int g_exif_a_last = 0, g_exif_b_last = 0;
 static volatile int g_exif_have_last = 0;
 static volatile unsigned int g_play_retry = 0;
+/* v2.15: LAT 探针（opt-in）——找 M3 的曝光起点消息 */
+#define LATPROBE_PATH    "/tmp/jiritsu/latprobe.txt"
+#define LAT_SEND_OFF     0x0126c0d8u   /* MWF::ObjPin::Send GOT */
+#define LAT_MSGID_OFF    0x0126cb40u   /* MWF::ObjMsg::GetMessageId GOT */
+static volatile unsigned int g_lat_on = 0, g_lat_hooked = 0, g_lat_logged = 0;
+static int (*g_lat_send_orig)(void *, unsigned, void *) = 0;
+static unsigned (*g_lat_msgid)(void *) = 0;
 
 #if SFX_BURST_EXPERIMENTAL
 /* ---- burst 去重状态机（ZV-E10 zvp_sound.c:1784-1851 移植，两处简化）----
@@ -729,6 +736,7 @@ static void poll_cmd(void)
 
 static int exif_hook(unsigned int, unsigned int);
 static void exif_ensure_hook(void);   /* v2.7b 前向声明 */
+static void lat_try_hook(void);       /* v2.15 前向声明 */
 #if SFX_BURST_EXPERIMENTAL
 static void try_hook_msgid(void);
 static void try_resolve_getprm(void);
@@ -738,7 +746,7 @@ static void st_hook(void *sprite, unsigned id)
 {
     g_text_calls++;
     g_ui_seen = g_shot_gen;
-    if ((g_text_calls % 17u) == 0u) exif_ensure_hook();   /* v2.7b */
+    if ((g_text_calls % 17u) == 0u) { exif_ensure_hook(); lat_try_hook(); }   /* v2.7b/v2.15 */
     if ((g_text_calls % 31u) == 0u) poll_cmd();
     if ((g_text_calls % 97u) == 0u) cfg_refresh();
 #if SFX_BURST_EXPERIMENTAL
@@ -748,6 +756,53 @@ static void st_hook(void *sprite, unsigned id)
     }
 #endif
     if (g_real_st) g_real_st(sprite, id);
+}
+
+/* v2.15: LAT 探针 —— ObjPin::Send 观察器（只记录，不改行为） */
+static int lat_send_hook(void *self, unsigned pin, void *msg)
+{
+    unsigned id = 0, lr;
+    int r;
+    if (g_lat_msgid && msg) id = g_lat_msgid(msg);
+    lr = (unsigned)(unsigned long)__builtin_return_address(0) & ~1u;
+    r = g_lat_send_orig ? g_lat_send_orig(self, pin, msg) : 0;
+    if (g_lat_logged < 800u && id) {
+        g_lat_logged++;
+        Ls("LAT"); Lkd(" ms", (unsigned int)now_ms());
+        Lkh(" id", id); Lkh(" pin", pin);
+        Lkh(" lr", lr); Lkh(" off", lr - g_obj); Lnl();
+    }
+    return r;
+}
+
+static void lat_try_hook(void)
+{
+    unsigned slot, cur, mid;
+    if (!g_lat_on || g_lat_hooked || !g_obj) return;
+    slot = g_obj + LAT_SEND_OFF;
+    if (!in_seg(slot, 4u)) return;
+    cur = rd(slot);
+    if (!cur || (cur >= g_obj && cur < g_obj + 0x011fd054u)) return;   /* PLT 未解析 */
+    mid = rd(g_obj + LAT_MSGID_OFF);
+    if (mid && !(mid >= g_obj && mid < g_obj + 0x011fd054u))
+        g_lat_msgid = (unsigned (*)(void *))mid;
+    g_lat_send_orig = (int (*)(void *, unsigned, void *))cur;
+    mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+    *(volatile unsigned int *)slot = (unsigned)(unsigned long)&lat_send_hook;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+    g_lat_hooked = 1;
+    Ls("LAT hook send ok\n");
+}
+
+static int lat_probe_enabled(void)
+{
+    char b = 0;
+    int fd = m3_open(LATPROBE_PATH, M3_O_RDONLY);
+    if (fd < 0) return 0;
+    m3_read(fd, &b, 1);
+    m3_close(fd);
+    return (b == '1') ? 1 : 0;
 }
 
 /* v2.2-rollback：burst 改造前的原始触发语义（用户真机确认"正常"的版本）。
@@ -984,7 +1039,7 @@ static void exif_ensure_hook(void)
 static int sfx_rcv_hook(unsigned int qid, void **msg_out, int timeout)
 {
     g_rcv_ticks2++;
-    if ((g_rcv_ticks2 & 31u) == 0u) exif_ensure_hook();
+    if ((g_rcv_ticks2 & 31u) == 0u) { exif_ensure_hook(); lat_try_hook(); }
     return g_next_rcv2 ? g_next_rcv2(qid, msg_out, timeout) : -1;
 }
 
@@ -1099,6 +1154,9 @@ __attribute__((constructor)) static void ctor(void)
     Ls("cfg mode="); Ld2(g_sfx_mode); Ls(" vol="); Ld2(g_vol_level); Lnl();
     if (g_sfx_mode != 0u) play("init", 0);   /* v2.7: 关闭模式注入时不发声 */
 
+    g_lat_on = (unsigned int)lat_probe_enabled();
+    if (g_lat_on) Ls("LAT probe ON\n");
+    lat_try_hook();
     g_slot_addr = g_obj + 0x0126b4f4u;
     Lkh("exif slot", g_slot_addr); Lkh("cur", rd(g_slot_addr)); Lnl();
     /* v2.7: 立即挂 SetExifInfo 钩。旧版懒挂载要求 GOT 已解析 + 文本节拍，实测实拍时

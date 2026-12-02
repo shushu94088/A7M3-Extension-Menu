@@ -12,7 +12,7 @@
   <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
 </p>
 
-<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.14</h1>
+<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.15</h1>
 
 <p align="center">
   <b>索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件</b><br>
@@ -56,6 +56,7 @@
 | 版本 | 主要变化 |
 |---|---|
 | **v2.14** | 控制台新增 **[U] USB 诊断**；注入前自动预检相机（海量存储器 + 0x0D95/0x0336），失败时给出明确修复步骤 |
+| **v2.15** | 快门音效**低延迟**调研：新增 opt-in `LAT` 探针（钩 `MWP::ObjPin::Send`，记录消息 id/LR/时间），用于定位 M3 的曝光起点消息；默认不影响使用 |
 | **v2.13** | 快门声：换曲**热重载**(v2.12)、快速连按不再被吞、`PLAY r=1` 自动重试、注入后映射自检；弹窗选项修复(v2.11)；控制台重建（GBK+CRLF / `启动控制台.vbs` / `检查安装包.bat`） |
 | **v2.10** | 内置官方 **Zadig 2.9**（GPL-3.0 合规再分发，附 `ZADIG-NOTICE.txt`）；驱动步骤恢复包内路径 |
 | **v2.8** | 控制台新增 `[9]` 检查更新 / `[G]` 捐赠 / `[S]` 社区；零素材首启（本地合成默认点击音 + 相机导出 LUT 基线） |
