@@ -12,7 +12,7 @@
   <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
 </p>
 
-<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.15</h1>
+<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.16</h1>
 
 <p align="center">
   <b>索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件</b><br>
@@ -55,7 +55,8 @@
 
 | 版本 | 主要变化 |
 |---|---|
-| **v2.14** | 控制台新增 **[U] USB 诊断**；注入前自动预检相机（海量存储器 + 0x0D95/0x0336），失败时给出明确修复步骤 |
+| **v2.14** | 控制台新增 **[U] USB 诊断**；注入前自动预检相机（海量存储器 + 0x0C02/0x0336），失败时给出明确修复步骤 |
+| **v2.16** | **修复 USB 预检误判**：海量存储器 PID 实为 `0x0C02`（此前误写成 `0x0D95`，导致正常模式也被拦）；**修复 `cam_shell.py` / `cam_prep_v2.py` 缺 `__main__` 导致 [2] 的"上传音效/挂载"两步静默空跑** |
 | **v2.15** | 快门音效**低延迟**调研：新增 opt-in `LAT` 探针（钩 `MWP::ObjPin::Send`，记录消息 id/LR/时间），用于定位 M3 的曝光起点消息；默认不影响使用 |
 | **v2.13** | 快门声：换曲**热重载**(v2.12)、快速连按不再被吞、`PLAY r=1` 自动重试、注入后映射自检；弹窗选项修复(v2.11)；控制台重建（GBK+CRLF / `启动控制台.vbs` / `检查安装包.bat`） |
 | **v2.10** | 内置官方 **Zadig 2.9**（GPL-3.0 合规再分发，附 `ZADIG-NOTICE.txt`）；驱动步骤恢复包内路径 |
@@ -293,7 +294,7 @@ A7M3-Extension-Menu/
 
 | 现象 | 原因 | 解决 |
 |---|---|---|
-| 注入提示**找不到设备**（`0x0D95`/`0x0336`） | USB 驱动未装 / 相机不在海量存储器 / 线或口问题 | 控制台 **[D]** 用包内 Zadig 2.9 给 **Sony 设备**装 **libusb-win32**（不是 libusbK）；相机设「海量存储器」；换线换口；关掉其他相机软件 |
+| 注入提示**找不到设备**（`0x0C02`/`0x0336`） | USB 驱动未装 / 相机不在海量存储器 / 线或口问题 | 控制台 **[D]** 用包内 Zadig 2.9 给 **Sony 设备**装 **libusb-win32**（不是 libusbK）；相机设「海量存储器」；换线换口；关掉其他相机软件 |
 | Zadig 里设备装完又出现 / 装的驱动不对 | 相机切换服务模式后 PID 变了，需要再装一次 | 切到海量存储器后重新插拔，对出现的 Sony 设备再装 **libusb-win32** |
 | `connect failed` / `usb.core.USBError` | USB 过渡期 / 驱动刚装 | 拔插 USB 或断电重启相机后重试；控制台脚本自带 USB 复位重试 |
 | 注入中途断开 | 相机休眠 / USB 供电不足 | 相机设为不休眠；用原装线；插机身 USB 口而非扩展坞 |

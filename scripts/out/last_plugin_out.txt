@@ -1,9 +1,10 @@
-/tmp/jiritsu/run.sh: line 4: tail: not found
+/tmp/jiritsu/run.sh: line 9: tail: not found
 im=/proc/163
 P=163
+stage=/tmp_bt
 pid: 0x000000a3 
-plugin: /tmp_bt/plugin_v6727542.so
-maps bytes: 47200
+plugin: /tmp_bt/plugin_v8008929.so
+maps bytes: 47494
 libc_base: 0x042c0000 
 libdl_base: 0x04062000 
 attach: 0x00000000 
@@ -11,10 +12,10 @@ attached status: 0x0000137f
 saved pc: 0x0435b17c sp: 0x5edc9bfc 
 sys entry status: 0x0000057f 
 sys exit status: 0x0000057f 
-mmap ret: 0x130b0000 
+mmap ret: 0x13e5c000 
 stub stop status: 0x0000057f 
-dlopen handle: 0x29d39f18 
-pc now: 0x130b0018 
+dlopen handle: 0x1aaf8e58 
+pc now: 0x13e5c018 
 detach: 0x00000000 
 RESULT: dlopen OK
 DONE

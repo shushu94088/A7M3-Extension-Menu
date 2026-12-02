@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.15
+title A7M3 拓展菜单 · 稳定版控制台 v2.16
 color 0A
 
 set "ROOT=%~dp0"
@@ -44,7 +44,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.15
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.16
 echo            14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -138,7 +138,7 @@ echo [0/4] 检查相机 USB 连接...
 "%PY%" "%ROOT%tools\usb_check.py" --quick
 if errorlevel 1 (
   echo.
-  echo [X] 没检测到可注入的 Sony 相机（054C:0D95 / 054C:0336）
+  echo [X] 没检测到可注入的 Sony 相机（054C:0C02 / 0x0336）
   echo     1. 相机：设置 - USB 连接 - 海量存储器（不要 MTP/自动）
   echo     2. 控制台 [D] 用 Zadig 给 Sony 设备装 libusb-win32
   echo     3. 换原装线/口; 关掉 Imaging Edge / PlayMemories
@@ -331,7 +331,7 @@ echo            相机 USB 连接 / 驱动自检
 echo ================================================================
 "%PY%" "%ROOT%tools\usb_check.py"
 echo.
-echo 提示：注入需要「海量存储器」模式 + 054C:0D95 可见；失败先看上面的判断。
+echo 提示：注入需要「海量存储器」模式 + 054C:0C02 可见；失败先看上面的判断。
 pause
 goto MENU
 :DRIVER

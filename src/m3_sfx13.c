@@ -189,6 +189,9 @@ static volatile unsigned int g_play_retry = 0;
 static volatile unsigned int g_lat_on = 0, g_lat_hooked = 0, g_lat_logged = 0;
 static int (*g_lat_send_orig)(void *, unsigned, void *) = 0;
 static unsigned (*g_lat_msgid)(void *) = 0;
+/* 探针2：接收侧 GetMessageId 钩 */
+static unsigned (*g_lat_gm_orig)(void *) = 0;
+static volatile unsigned int g_lat_gm_hooked = 0, g_lat_gm_logged = 0;
 
 #if SFX_BURST_EXPERIMENTAL
 /* ---- burst 去重状态机（ZV-E10 zvp_sound.c:1784-1851 移植，两处简化）----
@@ -737,6 +740,7 @@ static void poll_cmd(void)
 static int exif_hook(unsigned int, unsigned int);
 static void exif_ensure_hook(void);   /* v2.7b 前向声明 */
 static void lat_try_hook(void);       /* v2.15 前向声明 */
+static void lat_try_hook_gm(void);    /* v2.16 前向声明 */
 #if SFX_BURST_EXPERIMENTAL
 static void try_hook_msgid(void);
 static void try_resolve_getprm(void);
@@ -746,7 +750,7 @@ static void st_hook(void *sprite, unsigned id)
 {
     g_text_calls++;
     g_ui_seen = g_shot_gen;
-    if ((g_text_calls % 17u) == 0u) { exif_ensure_hook(); lat_try_hook(); }   /* v2.7b/v2.15 */
+    if ((g_text_calls % 17u) == 0u) { exif_ensure_hook(); lat_try_hook(); lat_try_hook_gm(); }   /* v2.7b/v2.15 */
     if ((g_text_calls % 31u) == 0u) poll_cmd();
     if ((g_text_calls % 97u) == 0u) cfg_refresh();
 #if SFX_BURST_EXPERIMENTAL
@@ -793,6 +797,37 @@ static void lat_try_hook(void)
     __asm__ volatile("isb" ::: "memory");
     g_lat_hooked = 1;
     Ls("LAT hook send ok\n");
+    lat_try_hook_gm();
+}
+
+
+static unsigned lat_gm_hook(void *msg)
+{
+    unsigned id = g_lat_gm_orig ? g_lat_gm_orig(msg) : 0;
+    unsigned lr = (unsigned)(unsigned long)__builtin_return_address(0) & ~1u;
+    if (g_lat_gm_logged < 800u) {
+        g_lat_gm_logged++;
+        Ls("GM"); Lkd(" ms", (unsigned int)now_ms()); Lkh(" id", id);
+        Lkh(" off", lr - g_obj); Lnl();
+    }
+    return id;
+}
+
+static void lat_try_hook_gm(void)
+{
+    unsigned slot, cur;
+    if (!g_lat_on || g_lat_gm_hooked || !g_obj) return;
+    slot = g_obj + LAT_MSGID_OFF;
+    if (!in_seg(slot, 4u)) return;
+    cur = rd(slot);
+    if (!cur || (cur >= g_obj && cur < g_obj + 0x011fd054u)) return;   /* PLT 未解析 */
+    g_lat_gm_orig = (unsigned (*)(void *))cur;
+    mprotect_rw(slot & ~0xFFFu, 0x1000u, 3);
+    *(volatile unsigned int *)slot = (unsigned)(unsigned long)&lat_gm_hook;
+    __asm__ volatile("dsb" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+    g_lat_gm_hooked = 1;
+    Ls("LAT hook getid ok\n");
 }
 
 static int lat_probe_enabled(void)
@@ -830,11 +865,11 @@ static int exif_hook(unsigned int a, unsigned int b)
         } else if (g_last_play_ms != 0 && (d < 300 || (d < 1500 && same_evt))) {
             /* v2.13: <300ms 视为同一张照片的回调簇；300ms~1.5s 仅在"
              * 事件参数完全相同"时才判重 —— 快速连按/1s 间隔不再被吞 */
-            Ls("SKIP"); Lkd(" d", (unsigned int)d); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
+            Ls("SKIP"); Lkd(" ms", (unsigned int)now_ms()); Lkd(" d", (unsigned int)d); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
         } else {
             g_last_play_ms = t;
             play("exif", d);
-            Ls("SHOT"); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
+            Ls("SHOT"); Lkd(" ms", (unsigned int)now_ms()); Lkd(" d", (unsigned int)(d < 0 ? 0 : d)); Lkd(" same", (unsigned int)same_evt); Lkd(" shots", g_shots); Lnl();
         }
     }
     return rv;
@@ -1039,7 +1074,7 @@ static void exif_ensure_hook(void)
 static int sfx_rcv_hook(unsigned int qid, void **msg_out, int timeout)
 {
     g_rcv_ticks2++;
-    if ((g_rcv_ticks2 & 31u) == 0u) { exif_ensure_hook(); lat_try_hook(); }
+    if ((g_rcv_ticks2 & 31u) == 0u) { exif_ensure_hook(); lat_try_hook(); lat_try_hook_gm(); }
     return g_next_rcv2 ? g_next_rcv2(qid, msg_out, timeout) : -1;
 }
 

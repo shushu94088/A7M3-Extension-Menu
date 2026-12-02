@@ -112,3 +112,7 @@ def _robust_connect(jl):
             pass
         _t.sleep(3)
     return None
+
+if __name__ == '__main__':
+    import sys as _sys
+    _sys.exit(main())
