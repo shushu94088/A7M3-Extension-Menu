@@ -1,0 +1,147 @@
+﻿MSC auth...
+  �ȴ� 0x0336����� 60s��...
+  0x0336 �ѳ���
+service auth...
+  OK
+mount: (0, b'')
+run.sh: ('write', 0)
+libJit: ('write', 0)
+== patch ==
+m3_astra_icon_patch: enter
+ vu2=0x14f89000  obj=0x0606d000  segs=861
+ setImage=0x06190861
+ slot cur=0x189c30f8  want=0x1550c08d
+update hook ok
+ctor done
+UPD self0x1412c008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+SCAN1 start segs=861
+BMPIN @0x00071f88 rect=(0,0,640,480)  fmt=1  stride=640  ah=480  rowbytes=0  ofs=0x22a80000
+BMPIN @0x00114f78 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e0200
+BMPIN @0x001151e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e2200
+BMPIN @0x00115328 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e4200
+BMPIN @0x00115468 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e6200
+BMPIN @0x001155a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e8200
+BMPIN @0x001156e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ea200
+BMPIN @0x00115828 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ec200
+BMPIN @0x00115968 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ee200
+BMPIN @0x00115aa8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f0200
+BMPIN @0x00115be8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f2200
+BMPIN @0x00115d28 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f4200
+BMPIN @0x00115e68 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f6200
+BMPIN @0x00115fa8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f8200
+BMPIN @0x001160e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fa200
+BMPIN @0x00116228 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fc200
+BMPIN @0x00116368 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fe200
+BMPIN @0x001164a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22700200
+BMPIN @0x001165e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22702200
+BMPIN @0x00116738 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22704200
+BMPIN @0x00116888 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22706200
+BMPIN @0x001169d8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22708200
+BMPIN @0x00116b28 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270a200
+BMPIN @0x00116c78 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270c200
+BMPIN @0x00116dc8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270e200
+BMPIN @0x00116f18 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22710200
+BMPIN @0x00117068 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22712200
+BMPIN @0x001171b8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22714200
+BMPIN @0x00117308 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22716200
+BMPIN @0x00117458 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22718200
+BMPIN @0x001175a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271a200
+BMPIN @0x001176f8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271c200
+BMPIN @0x00117848 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271e200
+BMPIN @0x00117998 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22720200
+BMPIN @0x00117ae8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22722200
+BMPIN @0x00117c38 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22724200
+BMPIN @0x00117d88 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22726200
+BMPIN @0x00117ed8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22728200
+BMPIN @0x00118028 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2272a200
+BMPIN @0x00118220 rect=(0,0,36,24)  fmt=1  stride=40  ah=24  rowbytes=0  ofs=0x2272c200
+SCAN1 done ins=40  words=265341
+ ins range=0x00071f88 ..=0x00118220
+SCAN2 start (find impl pointing to BitmapIn)
+IMPL @0x00071f00 in0x00071f88 rect=640x480  fmt=1  pix=0x0e47a000  refc=0
+IMPL @0x00114ef0 in0x00114f78 rect=70x55  fmt=1  pix=0x16b92200  refc=0
+IMPL @0x00115160 in0x001151e8 rect=70x55  fmt=1  pix=0x16b94200  refc=0
+IMPL @0x001152a0 in0x00115328 rect=70x55  fmt=1  pix=0x16b96200  refc=0
+IMPL @0x001153e0 in0x00115468 rect=70x55  fmt=1  pix=0x16b98200  refc=0
+IMPL @0x00115520 in0x001155a8 rect=70x55  fmt=1  pix=0x16b9a200  refc=0
+IMPL @0x00115660 in0x001156e8 rect=70x55  fmt=1  pix=0x16b9c200  refc=0
+IMPL @0x001157a0 in0x00115828 rect=70x55  fmt=1  pix=0x16b9e200  refc=0
+IMPL @0x001158e0 in0x00115968 rect=70x55  fmt=1  pix=0x16ba0200  refc=0
+IMPL @0x00115a20 in0x00115aa8 rect=70x55  fmt=1  pix=0x16ba2200  refc=0
+IMPL @0x00115b60 in0x00115be8 rect=70x55  fmt=1  pix=0x16ba4200  refc=0
+IMPL @0x00115ca0 in0x00115d28 rect=70x55  fmt=1  pix=0x16ba6200  refc=0
+IMPL @0x00115de0 in0x00115e68 rect=70x55  fmt=1  pix=0x16ba8200  refc=0
+IMPL @0x00115f20 in0x00115fa8 rect=70x55  fmt=1  pix=0x16baa200  refc=0
+IMPL @0x00116060 in0x001160e8 rect=70x55  fmt=1  pix=0x16bac200  refc=0
+IMPL @0x001161a0 in0x00116228 rect=70x55  fmt=1  pix=0x16bae200  refc=0
+IMPL @0x001162e0 in0x00116368 rect=70x55  fmt=1  pix=0x16bb0200  refc=0
+IMPL @0x00116420 in0x001164a8 rect=70x55  fmt=1  pix=0x16bb2200  refc=0
+IMPL @0x00116560 in0x001165e8 rect=70x55  fmt=1  pix=0x16bb4200  refc=0
+IMPL @0x001166b0 in0x00116738 rect=70x55  fmt=1  pix=0x16bb6200  refc=0
+IMPL @0x00116800 in0x00116888 rect=70x55  fmt=1  pix=0x16bb8200  refc=0
+IMPL @0x00116950 in0x001169d8 rect=70x55  fmt=1  pix=0x16bba200  refc=0
+IMPL @0x00116aa0 in0x00116b28 rect=70x55  fmt=1  pix=0x16bbc200  refc=0
+IMPL @0x00116bf0 in0x00116c78 rect=70x55  fmt=1  pix=0x16bbe200  refc=0
+IMPL @0x00116d40 in0x00116dc8 rect=70x55  fmt=1  pix=0x16bc0200  refc=0
+IMPL @0x00116e90 in0x00116f18 rect=70x55  fmt=1  pix=0x16bc2200  refc=0
+IMPL @0x00116fe0 in0x00117068 rect=70x55  fmt=1  pix=0x16bc4200  refc=0
+IMPL @0x00117130 in0x001171b8 rect=70x55  fmt=1  pix=0x16bc6200  refc=0
+IMPL @0x00117280 in0x00117308 rect=70x55  fmt=1  pix=0x16bc8200  refc=0
+IMPL @0x001173d0 in0x00117458 rect=70x55  fmt=1  pix=0x16bca200  refc=0
+IMPL @0x00117520 in0x001175a8 rect=70x55  fmt=1  pix=0x16bcc200  refc=0
+IMPL @0x00117670 in0x001176f8 rect=70x55  fmt=1  pix=0x16bce200  refc=0
+IMPL @0x001177c0 in0x00117848 rect=70x55  fmt=1  pix=0x16bd0200  refc=0
+IMPL @0x00117910 in0x00117998 rect=70x55  fmt=1  pix=0x16bd2200  refc=0
+IMPL @0x00117a60 in0x00117ae8 rect=70x55  fmt=1  pix=0x16bd4200  refc=0
+IMPL @0x00117bb0 in0x00117c38 rect=70x55  fmt=1  pix=0x16bd6200  refc=0
+IMPL @0x00117d00 in0x00117d88 rect=70x55  fmt=1  pix=0x16bd8200  refc=0
+IMPL @0x00117e50 in0x00117ed8 rect=70x55  fmt=1  pix=0x16bda200  refc=0
+IMPL @0x00117fa0 in0x00118028 rect=70x55  fmt=1  pix=0x16bdc200  refc=0
+IMPL @0x00118198 in0x00118220 rect=36x24  fmt=1  pix=0x16bde200  refc=0
+SCAN2 done impl=40  words=530661
+ ICON candidates=38
+PATCH target impl0x001157a0 in0x00115828  pix=381280768  stride=72  ofs=0x226ec200
+PATCHED before=0xfff0fff0/0xfff0fff0 after=0x00000000/0x00000000
+UPD self0x1412c008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+UPD self0x1412c008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+UPD self0x1434c008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+
+== done ==
+== done ==
+

@@ -1,6 +1,7 @@
 @echo off
+chcp 936 >nul 2>&1
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.16
+title A7M3 拓展菜单 · 稳定版控制台 v2.18
 color 0A
 
 set "ROOT=%~dp0"
@@ -44,7 +45,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.16
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.18
 echo            14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"
@@ -129,7 +130,7 @@ goto MENU
 :INJECT
 cls
 echo === 一键注入 6 插件（安全集） ===
-echo 要求：相机固件 4.04、USB 连接、Zadig 已装 libusb-win32 驱动
+echo 要求：相机固件 4.04、USB 连接、libusb-win32 驱动（0x0C02 + 0x0336）
 echo.
 call :PRECHECK
 if errorlevel 1 goto MENU
@@ -140,8 +141,9 @@ if errorlevel 1 (
   echo.
   echo [X] 没检测到可注入的 Sony 相机（054C:0C02 / 0x0336）
   echo     1. 相机：设置 - USB 连接 - 海量存储器（不要 MTP/自动）
-  echo     2. 控制台 [D] 用 Zadig 给 Sony 设备装 libusb-win32
-  echo     3. 换原装线/口; 关掉 Imaging Edge / PlayMemories
+  echo     2. 先运行包内 驱动修复.bat（管理员，自动绑定 0x0C02 + 0x0336）
+  echo     3. 仍失败：控制台 [D] 用 Zadig 给对应设备手动装 libusb-win32
+  echo     4. 换原装线/口; 关掉 Imaging Edge / PlayMemories
   echo     详细诊断请按 [U] 检查 USB 设备
   pause
   goto MENU
@@ -337,8 +339,10 @@ goto MENU
 :DRIVER
 cls
 echo ================================================================
-echo            安装 / 修复 USB 驱动（Zadig 2.9，一次性）
+echo            安装 / 修复 USB 驱动（推荐先自动绑定）
 echo ================================================================
+echo  [推荐] 双击包内 驱动修复.bat（管理员）→ 自动装 0x0C02 + 0x0336 的 libusb-win32
+echo  [手动] 以下是用 Zadig 手动绑定的步骤：
 echo  本包已附带官方 Zadig（GPL-3.0，源码 github.com/pbatard/libwdi）。
 echo  步骤：
 echo   1. 运行 tools\camtool-win\zadig-2.9.exe（需管理员）

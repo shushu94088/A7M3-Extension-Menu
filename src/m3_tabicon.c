@@ -229,7 +229,10 @@ __attribute__((constructor)) static void ctor(void)
     want = (g_vu2 + PAS_UPDATE_REAL) | 1u;
     if (cur == 0xdeadbeefu) { Ls("slot unmapped\n"); return; }
     Lkh("slot cur", cur); Lkh(" want", want); Lnl();
-    if (cur != want && !(cur > 0x10000000u && cur < 0x20000000u)) {
+    if (cur == (unsigned int)(unsigned long)&upd_hook) {
+        /* v1.27: 已是我们自己的钩（m3auto 延迟重注入）→ 只补坐标，不链式叠加 */
+        Ls("already hooked -> refresh only\n");
+    } else if (cur != want && !(cur > 0x10000000u && cur < 0x20000000u)) {
         Ls("slot identity fail (skip hook)\n");
     } else {
         /* cur == 真身（干净）或 插件内存（我们前一实例的钩 → deliberate 链） */

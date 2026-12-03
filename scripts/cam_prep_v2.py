@@ -112,5 +112,6 @@ def _robust_connect(jl):
         _t.sleep(3)
     return None
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

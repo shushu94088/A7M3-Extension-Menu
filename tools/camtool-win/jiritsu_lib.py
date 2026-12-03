@@ -39,6 +39,7 @@ else:
 import usb.core
 import usb.util
 import usb.backend.libusb1
+import usb.backend.libusb0
 try:
     import libusb_package
 except ImportError:
@@ -53,9 +54,10 @@ SVC_PID = 0x0336
 
 
 def libusb_backend():
+    """v1.47 修复：原来在函数内 `import usb.backend.libusb0` 会把 usb 绑定成局部变量，
+    导致 libusb_package 存在时第一分支抛 UnboundLocalError。统一在模块顶部 import。"""
     if libusb_package is not None:
         return usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
-    import usb.backend.libusb0
     return usb.backend.libusb0.get_backend()
 
 
@@ -188,6 +190,8 @@ class Jiritsu:
 def connect(timeout=90, verbose=True):
     """返回 Jiritsu 实例；失败返回 None"""
     usb_to = int(os.environ.get('CAM_USB_TIMEOUT', '15000'))
+    if verbose:
+        print('  backend:', 'libusb1' if libusb_package is not None else 'libusb0')
     dev = find(SVC_PID)
     if dev is None:
         msc = find(MSC_PID)
@@ -198,9 +202,16 @@ def connect(timeout=90, verbose=True):
         msc.default_timeout = usb_to
         if verbose:
             print('MSC auth...')
-        auth = SonySenserAuthDevice(GenericUsbDriver(UsbBackend(msc)))
-        auth.start()
-        auth.authenticate()
+        try:
+            auth = SonySenserAuthDevice(GenericUsbDriver(UsbBackend(msc)))
+            auth.start()
+            auth.authenticate()
+        except Exception:
+            try:
+                usb.util.dispose_resources(msc)
+            except Exception:
+                pass
+            raise
         try:
             usb.util.dispose_resources(msc)
         except Exception:
@@ -227,12 +238,29 @@ def connect(timeout=90, verbose=True):
 
 
 def health(j):
-    """轻量健康检查：读一个必然存在的小文件。"""
-    try:
-        resp, d = j.file_read('/version.txt')
-        return resp == 1 and len(d) > 0
-    except Exception:
+    """v1.52：通道健康判据。
+
+    以「能读到 /version.txt」为主判据（带 3 次重试，容忍服务模式刚认证完的抖动）；
+    GET_VERSION(0x400D) 仅作辅助探测 —— 它偶发无响应/不被支持时**不得**把连接判死
+    （之前那样会导致 connect_hardened 误报 "通道无响应" 并反复 USB reset）。
+    """
+    ok = False
+    for _ in range(3):
+        try:
+            resp, d = j.file_read('/version.txt')
+            if resp == 1 and d:
+                ok = True
+                break
+        except Exception:
+            pass
+        time.sleep(0.5)
+    if not ok:
         return False
+    try:
+        j.jiritsu(0x400D)
+    except Exception:
+        pass
+    return True
 
 
 LAST_ERROR = ''
@@ -355,15 +383,37 @@ def connect_hardened(attempts=4, timeout=60, verbose=True, verify=True):
                     print('  通道就绪')
                 return j
         except Exception as e:
-            LAST_ERROR = f'{type(e).__name__}: {e}'
+            if isinstance(e, AssertionError):
+                LAST_ERROR = ('MSC 认证失败（USB 设备状态异常/被占用）'
+                              ' → 拔插 USB 线；仍失败则关开相机电源')
+                if os.environ.get('CAM_TRACE') == '1':
+                    import traceback
+                    traceback.print_exc()
+            else:
+                LAST_ERROR = f'{type(e).__name__}: {e}'
+                if os.environ.get('CAM_TRACE') == '1':
+                    import traceback
+                    traceback.print_exc()
 
         if verbose:
             print(f'  失败: {LAST_ERROR}')
         if i < attempts:
-            if verbose:
-                print('  → USB reset 后重试')
-            reset_devices(verbose=verbose)
-            timeout = min(timeout * 2, 180)
+            if ('health' in LAST_ERROR) or ('0x0336' in LAST_ERROR) or ('MSC 认证失败' in LAST_ERROR):
+                # 通道抖动/服务模式刚认证完：等待后重试，不做 USB reset（reset 反而踢掉相机）
+                if 'MSC 认证失败' in LAST_ERROR:
+                    if verbose:
+                        print('  → MSC 认证断言失败：等设备重新枚举（不 reset）')
+                    time.sleep(2.0)
+                    wait_for(MSC_PID, 10)
+                else:
+                    if verbose:
+                        print('  → 等待 1.5s 后重试（不做 USB reset）')
+                    time.sleep(1.5)
+            else:
+                if verbose:
+                    print('  → USB reset 后重试')
+                reset_devices(verbose=verbose)
+                timeout = min(timeout * 2, 180)
     if verbose:
         print(f'X 连接失败 {attempts} 次，最后一次: {LAST_ERROR}')
     return None

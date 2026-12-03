@@ -1,4 +1,5 @@
 @echo off
+chcp 936 >nul 2>&1
 title A7M3 控制台启动器（闪退诊断）
 cd /d "%~dp0"
 echo 正在启动控制台...

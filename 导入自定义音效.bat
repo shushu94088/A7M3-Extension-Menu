@@ -1,4 +1,5 @@
 @echo off
+chcp 936 >nul 2>&1
 setlocal enabledelayedexpansion
 set ROOT=%~dp0
 set CAMTOOL=%ROOT%tools\camtool-win

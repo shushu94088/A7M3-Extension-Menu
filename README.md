@@ -12,7 +12,7 @@
   <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
 </p>
 
-<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.16</h1>
+<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.18</h1>
 
 <p align="center">
   <b>索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件</b><br>
@@ -56,6 +56,7 @@
 | 版本 | 主要变化 |
 |---|---|
 | **v2.14** | 控制台新增 **[U] USB 诊断**；注入前自动预检相机（海量存储器 + 0x0C02/0x0336），失败时给出明确修复步骤 |
+| **v2.18** | 工具链稳定性修复：`jiritsu_lib` 修复 `libusb_backend()` 局部变量崩溃、`health()` 误判（不再盲目 USB reset）、MSC 认证断言明确报错；`cam_shell`/`cam.py` 执行通道加**唯一 RID 哨兵**（杜绝陈旧输出）+ **载荷换尺寸重试**（破 dlopen 缓存）+ 挂载写探针；所有 bat 加 `chcp 936`（修复 65001 系统乱码） |
 | **v2.16** | **修复 USB 预检误判**：海量存储器 PID 实为 `0x0C02`（此前误写成 `0x0D95`，导致正常模式也被拦）；**修复 `cam_shell.py` / `cam_prep_v2.py` 缺 `__main__` 导致 [2] 的"上传音效/挂载"两步静默空跑** |
 | **v2.15** | 快门音效**低延迟**调研：新增 opt-in `LAT` 探针（钩 `MWP::ObjPin::Send`，记录消息 id/LR/时间），用于定位 M3 的曝光起点消息；默认不影响使用 |
 | **v2.13** | 快门声：换曲**热重载**(v2.12)、快速连按不再被吞、`PLAY r=1` 自动重试、注入后映射自检；弹窗选项修复(v2.11)；控制台重建（GBK+CRLF / `启动控制台.vbs` / `检查安装包.bat`） |
@@ -67,6 +68,17 @@
 | **合规** | 移除真机备份/转储、Sony 原厂色彩表、来源不明音效样本、双显载荷、Sony fdat 与 ASTRA 图标实验；新增 `THIRD_PARTY_NOTICES.md` + 法律声明 |
 
 > 完整历史与下载：[GitHub Releases](https://github.com/shushu94088/A7M3-Extension-Menu/releases)
+
+
+## 🔧 驱动自动绑定（推荐，v2.18+）
+
+> 注入需要 `054C:0C02` 和 `054C:0336` 都绑定 libusb-win32。以前要手动 Zadig，且 0x0336 只在认证瞬间出现很难抓。
+
+1. **右键 `驱动修复.bat` → 以管理员身份运行**（UAC 允许）
+2. 看到 `DRIVER OK` 即完成；未成功按提示拔插相机后重跑
+3. 日志：`driver_install.log`
+
+失败时可回退：控制台 `[D]` 用 Zadig 手动绑定。
 
 ## 🚀 快速上手
 

@@ -1,0 +1,336 @@
+﻿MSC auth...
+  �ȴ� 0x0336����� 60s��...
+  0x0336 �ѳ���
+service auth...
+  OK
+mount: (0, b'')
+run.sh: ('write', 0)
+libJit: ('write', 0)
+== astra_icon_probe.txt ==
+m3_astra_icon_probe v4: enter
+ vu2=0x14f89000  obj=0x0606d000  segs=856
+ setImage=0x06190861
+ slot cur=0x17d3d6b8  want=0x1550c08d
+update hook ok
+ctor done
+UPD self0x13e5a008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+SCAN1 start segs=856
+BMPIN @0x00071f88 rect=(0,0,640,480)  fmt=1  stride=640  ah=480  rowbytes=0  ofs=0x22a80000
+BMPIN @0x00114f78 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e0200
+BMPIN @0x001151e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e2200
+BMPIN @0x00115328 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e4200
+BMPIN @0x00115468 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e6200
+BMPIN @0x001155a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226e8200
+BMPIN @0x001156e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ea200
+BMPIN @0x00115828 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ec200
+BMPIN @0x00115968 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226ee200
+BMPIN @0x00115aa8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f0200
+BMPIN @0x00115be8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f2200
+BMPIN @0x00115d28 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f4200
+BMPIN @0x00115e68 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f6200
+BMPIN @0x00115fa8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226f8200
+BMPIN @0x001160e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fa200
+BMPIN @0x00116228 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fc200
+BMPIN @0x00116368 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x226fe200
+BMPIN @0x001164a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22700200
+BMPIN @0x001165e8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22702200
+BMPIN @0x00116738 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22704200
+BMPIN @0x00116888 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22706200
+BMPIN @0x001169d8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22708200
+BMPIN @0x00116b28 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270a200
+BMPIN @0x00116c78 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270c200
+BMPIN @0x00116dc8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2270e200
+BMPIN @0x00116f18 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22710200
+BMPIN @0x00117068 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22712200
+BMPIN @0x001171b8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22714200
+BMPIN @0x00117308 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22716200
+BMPIN @0x00117458 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22718200
+BMPIN @0x001175a8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271a200
+BMPIN @0x001176f8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271c200
+BMPIN @0x00117848 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2271e200
+BMPIN @0x00117998 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22720200
+BMPIN @0x00117ae8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22722200
+BMPIN @0x00117c38 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22724200
+BMPIN @0x00117d88 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22726200
+BMPIN @0x00117ed8 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x22728200
+BMPIN @0x00118028 rect=(0,0,70,55)  fmt=1  stride=72  ah=56  rowbytes=0  ofs=0x2272a200
+BMPIN @0x00118220 rect=(0,0,36,24)  fmt=1  stride=40  ah=24  rowbytes=0  ofs=0x2272c200
+SCAN1 done ins=40  words=265341
+ ins range=0x00071f88 ..=0x00118220
+SCAN2 start (find impl pointing to BitmapIn)
+IMPL @0x00071f00 in0x00071f88 rect=640x480  fmt=1  pix=0x0e47a000  refc=0
+IMPL @0x00114ef0 in0x00114f78 rect=70x55  fmt=1  pix=0x16b92200  refc=0
+IMPL @0x00115160 in0x001151e8 rect=70x55  fmt=1  pix=0x16b94200  refc=0
+IMPL @0x001152a0 in0x00115328 rect=70x55  fmt=1  pix=0x16b96200  refc=0
+IMPL @0x001153e0 in0x00115468 rect=70x55  fmt=1  pix=0x16b98200  refc=0
+IMPL @0x00115520 in0x001155a8 rect=70x55  fmt=1  pix=0x16b9a200  refc=0
+IMPL @0x00115660 in0x001156e8 rect=70x55  fmt=1  pix=0x16b9c200  refc=0
+IMPL @0x001157a0 in0x00115828 rect=70x55  fmt=1  pix=0x16b9e200  refc=0
+IMPL @0x001158e0 in0x00115968 rect=70x55  fmt=1  pix=0x16ba0200  refc=0
+IMPL @0x00115a20 in0x00115aa8 rect=70x55  fmt=1  pix=0x16ba2200  refc=0
+IMPL @0x00115b60 in0x00115be8 rect=70x55  fmt=1  pix=0x16ba4200  refc=0
+IMPL @0x00115ca0 in0x00115d28 rect=70x55  fmt=1  pix=0x16ba6200  refc=0
+IMPL @0x00115de0 in0x00115e68 rect=70x55  fmt=1  pix=0x16ba8200  refc=0
+IMPL @0x00115f20 in0x00115fa8 rect=70x55  fmt=1  pix=0x16baa200  refc=0
+IMPL @0x00116060 in0x001160e8 rect=70x55  fmt=1  pix=0x16bac200  refc=0
+IMPL @0x001161a0 in0x00116228 rect=70x55  fmt=1  pix=0x16bae200  refc=0
+IMPL @0x001162e0 in0x00116368 rect=70x55  fmt=1  pix=0x16bb0200  refc=0
+IMPL @0x00116420 in0x001164a8 rect=70x55  fmt=1  pix=0x16bb2200  refc=0
+IMPL @0x00116560 in0x001165e8 rect=70x55  fmt=1  pix=0x16bb4200  refc=0
+IMPL @0x001166b0 in0x00116738 rect=70x55  fmt=1  pix=0x16bb6200  refc=0
+IMPL @0x00116800 in0x00116888 rect=70x55  fmt=1  pix=0x16bb8200  refc=0
+IMPL @0x00116950 in0x001169d8 rect=70x55  fmt=1  pix=0x16bba200  refc=0
+IMPL @0x00116aa0 in0x00116b28 rect=70x55  fmt=1  pix=0x16bbc200  refc=0
+IMPL @0x00116bf0 in0x00116c78 rect=70x55  fmt=1  pix=0x16bbe200  refc=0
+IMPL @0x00116d40 in0x00116dc8 rect=70x55  fmt=1  pix=0x16bc0200  refc=0
+IMPL @0x00116e90 in0x00116f18 rect=70x55  fmt=1  pix=0x16bc2200  refc=0
+IMPL @0x00116fe0 in0x00117068 rect=70x55  fmt=1  pix=0x16bc4200  refc=0
+IMPL @0x00117130 in0x001171b8 rect=70x55  fmt=1  pix=0x16bc6200  refc=0
+IMPL @0x00117280 in0x00117308 rect=70x55  fmt=1  pix=0x16bc8200  refc=0
+IMPL @0x001173d0 in0x00117458 rect=70x55  fmt=1  pix=0x16bca200  refc=0
+IMPL @0x00117520 in0x001175a8 rect=70x55  fmt=1  pix=0x16bcc200  refc=0
+IMPL @0x00117670 in0x001176f8 rect=70x55  fmt=1  pix=0x16bce200  refc=0
+IMPL @0x001177c0 in0x00117848 rect=70x55  fmt=1  pix=0x16bd0200  refc=0
+IMPL @0x00117910 in0x00117998 rect=70x55  fmt=1  pix=0x16bd2200  refc=0
+IMPL @0x00117a60 in0x00117ae8 rect=70x55  fmt=1  pix=0x16bd4200  refc=0
+IMPL @0x00117bb0 in0x00117c38 rect=70x55  fmt=1  pix=0x16bd6200  refc=0
+IMPL @0x00117d00 in0x00117d88 rect=70x55  fmt=1  pix=0x16bd8200  refc=0
+IMPL @0x00117e50 in0x00117ed8 rect=70x55  fmt=1  pix=0x16bda200  refc=0
+IMPL @0x00117fa0 in0x00118028 rect=70x55  fmt=1  pix=0x16bdc200  refc=0
+IMPL @0x00118198 in0x00118220 rect=36x24  fmt=1  pix=0x16bde200  refc=0
+SCAN2 done impl=40  words=530661
+UPD self0x13e5a008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+UPD self0x13e5a008
+  self[0]=0xdeadbeef
+  self[1]=0xdeadbeef
+  self[2]=0xdeadbeef
+  self[3]=0xdeadbeef
+  self[4]=0xdeadbeef
+  self[5]=0xdeadbeef
+  self[6]=0xdeadbeef
+  self[7]=0xdeadbeef
+   tabs_raw=0xdeadbeef   icon_w=0xdeadbeef   fg_w=0xdeadbeef
+UPD self0x27462738
+  self[0]=0x1585e498
+  self[1]=0x072b8940
+  self[2]=0x00000000
+  self[3]=0x00000003
+  self[4]=0x274a9ac4
+  self[5]=0x27462928
+  self[6]=0x27471dc8
+  self[7]=0x27462738
+   tabs_raw=0x00000007   icon_w=0x0728b848   fg_w=0x0728b848
+
+== astra_menu.txt (tail part) ==
+m3_astra_menu M1: enter
+ vu2=0x14f89000 obj=0x0606d000 segs=835
+hook ok text_vu2  was=0x0617acc5
+hook ok text_obj  was=0x0616cc24
+hook ok text_sprite  was=0x06662311
+text hooks=3/3
+MGR installed
+ root=0x159f03dc ch=0x1587c11c cnt=6
+mounted astra menu (M2) n=1
+rcv chain on
+ctor done
+m3_astra_menu M2: enter
+DIAG build
+ vu2=0x14f89000 obj=0x0606d000 segs=832
+hook ok text_vu2  was=0x0617acc5
+hook ok text_obj  was=0x0616cc24
+hook ok text_sprite  was=0x06662311
+text hooks=3/3
+MGR installed
+ root=0x159f03dc ch=0x1587c11c cnt=6
+PAGE0 nrows=4 first=0
+  pg[0]=0x1632fec8
+  pg[1]=0x1991166c
+  pg[2]=0x00000004
+  pg[3]=0x199116cc
+  pg[4]=0x1991187c
+  pg[5]=0x00000003
+  pg[6]=0x00000001
+  pg[7]=0x00000001
+  pg[8]=0x00000001
+  pg[9]=0x00000001
+  rec[0] key=0x00000000 kind=0x00000000 val=0x7f030010
+  rec[1] key=0x00000006 kind=0x00000000 val=0x0204e003
+  rec[2] key=0x0000000b kind=0x00000001 val=0x00000001
+  rec[3] key=0x0000001d kind=0x00000000 val=0x00000000
+  rec[4] key=0x0000001e kind=0x00000000 val=0x00000000
+  rec[5] key=0x0000001f kind=0x00000000 val=0x00000000
+  rec[6] key=0x00000000 kind=0x00000000 val=0x7f030010
+PAGE1 nrows=4 first=4
+  pg[0]=0x1632fec8
+  pg[1]=0x19911684
+  pg[2]=0x00000004
+  pg[3]=0x199116d4
+  pg[4]=0x1991187c
+  pg[5]=0x00000003
+  pg[6]=0x00000001
+  pg[7]=0x00000002
+  pg[8]=0x00000002
+  pg[9]=0x00000001
+  rec[0] key=0x00000000 kind=0x00000000 val=0x7f030011
+  rec[1] key=0x00000006 kind=0x00000000 val=0x0204e003
+  rec[2] key=0x0000000b kind=0x00000001 val=0x00000002
+  rec[3] key=0x0000001d kind=0x00000000 val=0x00000000
+  rec[4] key=0x0000001e kind=0x00000000 val=0x00000000
+  rec[5] key=0x0000001f kind=0x00000000 val=0x00000000
+  rec[6] key=0x00000000 kind=0x00000000 val=0x7f030011
+PAGE2 nrows=4 first=8
+  pg[0]=0x1632fec8
+  pg[1]=0x1991169c
+  pg[2]=0x00000004
+  pg[3]=0x199116dc
+  pg[4]=0x1991187c
+  pg[5]=0x00000003
+  pg[6]=0x00000001
+  pg[7]=0x00000003
+  pg[8]=0x00000003
+  pg[9]=0x00000001
+  rec[0] key=0x00000000 kind=0x00000000 val=0x7f030012
+  rec[1] key=0x00000006 kind=0x00000000 val=0x0204e003
+  rec[2] key=0x0000000b kind=0x00000001 val=0x00000003
+  rec[3] key=0x0000001d kind=0x00000000 val=0x00000000
+  rec[4] key=0x0000001e kind=0x00000000 val=0x00000000
+  rec[5] key=0x0000001f kind=0x00000000 val=0x00000000
+  rec[6] key=0x00000000 kind=0x00000000 val=0x7f030012
+PAGE3 nrows=4 first=12
+  pg[0]=0x1632fec8
+  pg[1]=0x199116b4
+  pg[2]=0x00000004
+  pg[3]=0x199116e4
+  pg[4]=0x1991187c
+  pg[5]=0x00000003
+  pg[6]=0x00000001
+  pg[7]=0x00000004
+  pg[8]=0x00000004
+  pg[9]=0x00000001
+  rec[0] key=0x00000000 kind=0x00000000 val=0x7f030013
+  rec[1] key=0x00000006 kind=0x00000000 val=0x0204e003
+  rec[2] key=0x0000000b kind=0x00000001 val=0x00000004
+  rec[3] key=0x0000001d kind=0x00000000 val=0x00000000
+  rec[4] key=0x0000001e kind=0x00000000 val=0x00000000
+  rec[5] key=0x0000001f kind=0x00000000 val=0x00000000
+  rec[6] key=0x00000000 kind=0x00000000 val=0x7f030013
+ITEM0 nopt=5 sel=1 p7=1 p8=1
+ITEM1 nopt=3 sel=1 p7=2 p8=2
+ITEM2 nopt=4 sel=1 p7=3 p8=3
+ITEM3 nopt=2 sel=1 p7=4 p8=4
+ITEM4 nopt=3 sel=1 p7=1 p8=1
+ITEM5 nopt=5 sel=1 p7=2 p8=2
+ITEM6 nopt=7 sel=1 p7=3 p8=3
+ITEM7 nopt=7 sel=1 p7=4 p8=4
+ITEM8 nopt=5 sel=1 p7=1 p8=1
+ITEM9 nopt=3 sel=1 p7=2 p8=2
+ITEM10 nopt=2 sel=1 p7=3 p8=3
+ITEM11 nopt=2 sel=1 p7=4 p8=4
+ITEM12 nopt=2 sel=1 p7=1 p8=1
+ITEM13 nopt=2 sel=1 p7=2 p8=2
+ITEM14 nopt=3 sel=1 p7=3 p8=3
+ITEM15 nopt=2 sel=1 p7=4 p8=4
+mounted astra menu (M2) n=1
+rcv chain on
+ctor done
+TXTREQ id=0x7f030010  spr=0  n=1
+TXTREQ id=0x7f030100  spr=0  n=2
+TXTREQ id=0x7f031000  spr=0  n=3
+TXTREQ id=0x7f030101  spr=0  n=4
+TXTREQ id=0x7f031010  spr=0  n=5
+TXTREQ id=0x7f030102  spr=0  n=6
+TXTREQ id=0x7f031020  spr=0  n=7
+TXTREQ id=0x7f030103  spr=0  n=8
+TXTREQ id=0x7f031030  spr=0  n=9
+TXTREQ id=0x7f030011  spr=0  n=10
+TXTREQ id=0x7f030104  spr=0  n=11
+TXTREQ id=0x7f031040  spr=0  n=12
+TXTREQ id=0x7f030105  spr=0  n=13
+TXTREQ id=0x7f031050  spr=0  n=14
+TXTREQ id=0x7f030106  spr=0  n=15
+TXTREQ id=0x7f031060  spr=0  n=16
+TXTREQ id=0x7f030107  spr=0  n=17
+TXTREQ id=0x7f031070  spr=0  n=18
+TXTREQ id=0x7f030012  spr=0  n=19
+TXTREQ id=0x7f030108  spr=0  n=20
+TXTREQ id=0x7f031080  spr=0  n=21
+TXTREQ id=0x7f030109  spr=0  n=22
+TXTREQ id=0x7f031090  spr=0  n=23
+TXTREQ id=0x7f03010a  spr=0  n=24
+TXTREQ id=0x7f0310a0  spr=0  n=25
+TXTREQ id=0x7f03010b  spr=0  n=26
+TXTREQ id=0x7f0310b0  spr=0  n=27
+TXTREQ id=0x7f030013  spr=0  n=28
+TXTREQ id=0x7f03010c  spr=0  n=29
+TXTREQ id=0x7f0310c0  spr=0  n=30
+TXTREQ id=0x7f03010d  spr=0  n=31
+TXTREQ id=0x7f0310d0  spr=0  n=32
+TXTREQ id=0x7f03010e  spr=0  n=33
+TXTREQ id=0x7f0310e0  spr=0  n=34
+TXTREQ id=0x7f03010f  spr=0  n=35
+TXTREQ id=0x7f0310f0  spr=0  n=36
+TXTREQ id=0x7f031081  spr=1  n=37
+TXTREQ id=0x7f031082  spr=1  n=38
+TXTREQ id=0x7f031083  spr=1  n=39
+TXTREQ id=0x7f031084  spr=1  n=40
+TXTREQ id=0x7f031061  spr=1  n=41
+TXTREQ id=0x7f031062  spr=1  n=42
+TXTREQ id=0x7f031063  spr=1  n=43
+TXTREQ id=0x7f031064  spr=1  n=44
+TXTREQ id=0x7f031065  spr=1  n=45
+TXTREQ id=0x7f0310c1  spr=1  n=46
+m3_astra_menu M2: enter
+ vu2=0x14f89000 obj=0x0606d000 segs=833
+hook ok text_vu2  was=0x0617acc5
+hook ok text_obj  was=0x0616cc24
+hook ok text_sprite  was=0x06662311
+text hooks=3/3
+MGR installed
+ root=0x159f03dc ch=0x1587c11c cnt=6
+mounted astra menu (M2) n=1
+rcv chain on
+ctor done
+m3_astra_menu M2: enter
+ vu2=0x14f89000 obj=0x0606d000 segs=831
+hook ok text_vu2  was=0x0617acc5
+hook ok text_obj  was=0x0616cc24
+hook ok text_sprite  was=0x06662311
+text hooks=3/3
+MGR installed
+ root=0x159f03dc ch=0x1587c11c cnt=6
+mounted astra menu (M2) n=1
+rcv chain on
+ctor done
+m3_astra_menu M2: enter
+ vu2=0x14f89000 obj=0x0606d000 segs=836
+hook ok text_vu2  was=0x0617acc5
+hook ok text_obj  was=0x0616cc24
+hook ok text_sprite  was=0x06662311
+text hooks=3/3
+MGR installed
+ root=0x159f03dc ch=0x1587c11c cnt=6
+mounted astra menu (M2) n=1
+rcv chain on
+ctor done
+
+== done ==
+== done ==
+

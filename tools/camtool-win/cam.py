@@ -185,24 +185,67 @@ def _release():
         _conn = None
 
 
-def ensure_mount():
-    """确保 /tmp/jiritsu 已挂载（nflasha6）。
+def _mnt_write_probe(j, path='/tmp/jiritsu/.cam_mnt'):
+    """写探针判断 /tmp/jiritsu 是否可写（比 tmmc.jit 存在性可靠：
+    fsck/清理后 tmmc.jit 可能缺失但分区其实已挂载）。"""
+    try:
+        resp, _ = j.file_write(path, b'ok')
+        if resp == 1:
+            try:
+                j.delete_file(path)
+            except Exception:
+                pass
+            return True
+    except Exception:
+        pass
+    return False
 
-    删除 libJit.so 会触发 Jiritsu 的崩溃恢复，导致它把分区卸掉。
-    此时路径读取返回 130，但分区数据完好 —— 发 JIRITSU_MOUNT(0x4002) 即可恢复。
+
+def _ensure_libjit(j):
+    """v1.47：/tmp/jiritsu/libJit.so 缺失会触发 Jiritsu 崩溃恢复（分区被卸 → 死循环）。
+    这里用「no-op run.sh + 载荷」把它恢复成一致状态；写 libJit.so 会 dlopen 载荷，
+    载荷执行 no-op run.sh 后即结束，无副作用。"""
+    try:
+        resp, _ = j.file_read(R_LIB)
+        if resp == 1:
+            return
+        if not os.path.exists(PAYLOAD):
+            return
+        j.file_write(R_RUN, b'#!/bin/sh\nexit 0\n')
+        time.sleep(0.2)
+        blob = open(PAYLOAD, 'rb').read()
+        j.select(R_LIB)
+        st, _ = j.jiritsu(16, b'\0\xff\0' + blob)
+        time.sleep(0.5)
+        resp, d = j.file_read(R_LIB)
+        if resp == 1:
+            print('（已重建 /tmp/jiritsu/libJit.so，解除崩溃恢复循环）')
+    except Exception:
+        pass
+
+
+def ensure_mount(retries=3):
+    """v1.47：确保 /tmp/jiritsu 已挂载且可写。
+
+    - 用「写探针」判据替代 tmmc.jit 存在性（后者会被 fsck/清理/崩溃恢复破坏）
+    - 失败时发 JIRITSU_MOUNT(0x4002) 并重试，最多 retries 次
+    - 注意：删除 libJit.so 会触发 Jiritsu 崩溃恢复（分区被卸），
+      所以本工具不删除 libJit.so；若它缺失，写 run.sh 后重新 deplso 会自然重建。
     """
     j = C()
-    resp, _ = j.file_read('/tmp/jiritsu/tmmc.jit')
-    if resp == 1:
-        return True
-    st, _ = j.jiritsu(0x4002)
-    time.sleep(0.6)
-    resp, _ = j.file_read('/tmp/jiritsu/tmmc.jit')
-    if resp == 1:
-        print('（已自动重新挂载 /tmp/jiritsu）')
-        return True
-    print(f'警告: /tmp/jiritsu 未挂载，MOUNT 返回 '
-          f'{("0x%08x" % st) if isinstance(st, int) else st}')
+    for i in range(1, retries + 1):
+        if _mnt_write_probe(j):
+            _ensure_libjit(j)
+            return True
+        st, _ = j.jiritsu(0x4002)
+        time.sleep(0.6)
+        if _mnt_write_probe(j):
+            print('（已自动重新挂载 /tmp/jiritsu）')
+            return True
+        print(f'（/tmp/jiritsu 不可写，MOUNT 返回 '
+              f'{("0x%08x" % st) if isinstance(st, int) else st}，重试 {i}/{retries}）', file=sys.stderr)
+        time.sleep(1.0)
+    print('警告: /tmp/jiritsu 不可写（可能只读/满）——拔电池重启，让 m3auto 修复脚本 fsck', file=sys.stderr)
     return False
 
 
@@ -440,17 +483,27 @@ def deploy_payload(pad=0):
     ensure_mount()
     blob = open(PAYLOAD, 'rb').read() + b'\x00' * pad
     j = C()
-    j.select(R_LIB)
-    st, _ = j.jiritsu(16, b'\0\xff\0' + blob)
+    for attempt in (1, 2):
+        j.select(R_LIB)
+        st, _ = j.jiritsu(16, b'\0\xff\0' + blob)
+        if isinstance(st, int) and st == 0:
+            return st, len(blob)
+        if attempt == 1:
+            ensure_mount()
+            time.sleep(0.6)
     return st, len(blob)
 
 
 def sh(cmd, timeout=25.0):
     """远程执行一条命令，返回 (exit_code, output)"""
     C()
-    ensure_mount()
+    if not ensure_mount():
+        return -4, '（/tmp/jiritsu 不可写：分区只读/满。请拔电池重启让修复脚本 fsck 后再试）'
 
-    script = '#!/bin/sh\n' + cmd + f'\necho {SENTINEL}$?\n'
+    import binascii as _bi
+    rid = _bi.hexlify(os.urandom(4)).decode()
+    marker = f'__CAM_DONE_{rid}__'
+    script = '#!/bin/sh\n' + cmd + f'\necho {marker}$?\n'
 
     # 清掉上次输出，避免读到旧内容
     try:
@@ -458,7 +511,12 @@ def sh(cmd, timeout=25.0):
     except Exception:
         pass
 
-    write(R_RUN, script.encode())
+    resp, _ = write(R_RUN, script.encode())
+    if resp != 1:
+        ensure_mount()
+        resp, _ = write(R_RUN, script.encode())
+        if resp != 1:
+            return -4, f'run.sh 写入失败 resp={resp}（/tmp/jiritsu 不可写）'
 
     st, size = deploy_payload(0)
     if not (isinstance(st, int) and st == 0):
@@ -485,11 +543,11 @@ def sh(cmd, timeout=25.0):
             time.sleep(0.6)
             continue
 
-        if resp == 1 and d and SENTINEL.encode() in d:
+        if resp == 1 and d and marker.encode() in d:
             text = d.decode('utf-8', 'replace')
-            idx = text.rfind(SENTINEL)
+            idx = text.rfind(marker)
             body = text[:idx]
-            tail = text[idx + len(SENTINEL):].strip()
+            tail = text[idx + len(marker):].strip()
             try:
                 code = int(tail.split('\n')[0])
             except Exception:

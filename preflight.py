@@ -206,7 +206,8 @@ def check_usb_and_model():
         report(2, 'model', False, ['USB 枚举异常，机型校验跳过'])
         return
     if not devs:
-        report(1, 'USB', False, ['未发现 Sony 0x%04x 设备：检查相机开机/USB 连接/大容量存储模式' % SONY_VID])
+        report(1, 'USB', False, ['未发现 Sony 0x%04x 设备：检查相机开机/USB 连接/大容量存储模式；'
+                                 '驱动未装时先运行 驱动修复.bat（管理员）' % SONY_VID])
         report(2, 'model', False, ['无设备，机型校验跳过'])
         return
     info = ['发现 %d 个 Sony 设备（VID=0x%04x）' % (len(devs), SONY_VID)]
@@ -224,7 +225,9 @@ def check_usb_and_model():
         from pmca.usb.sony import SonySenserCamera
         j = jl.connect(timeout=60, verbose=False)
         if not j:
-            report(2, 'model', False, ['jiritsu 通道连接失败（%s）' % getattr(jl, 'LAST_ERROR', '?')])
+            report(2, 'model', False, ['jiritsu 通道连接失败（%s）；'
+                                    '先运行 驱动修复.bat（管理员）绑定 0x0C02+0x0336，再拔插 USB 重试'
+                                    % getattr(jl, 'LAST_ERROR', '?')])
             return
         try:
             cam = SonySenserCamera(j.ch)
