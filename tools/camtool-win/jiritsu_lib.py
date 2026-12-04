@@ -238,29 +238,27 @@ def connect(timeout=90, verbose=True):
 
 
 def health(j):
-    """v1.52：通道健康判据。
+    """v1.57：通道健康判据（修正 4.04 FileControl 已关闭的问题）。
 
-    以「能读到 /version.txt」为主判据（带 3 次重试，容忍服务模式刚认证完的抖动）；
-    GET_VERSION(0x400D) 仅作辅助探测 —— 它偶发无响应/不被支持时**不得**把连接判死
-    （之前那样会导致 connect_hardened 误报 "通道无响应" 并反复 USB reset）。
+    A7M3 4.04 固件关闭了 FileControl（pFunc 0xff01），旧的 file_read('/version.txt')
+    会返回 128，导致 connect_hardened 误报「通道无响应」。
+    正确判据：用 Jiritsu 路径接口（select + cmd16/17）在 /tmp/jiritsu 下写读一个探针。
     """
-    ok = False
-    for _ in range(3):
+    try:
         try:
-            resp, d = j.file_read('/version.txt')
-            if resp == 1 and d:
-                ok = True
-                break
+            j.jiritsu(0x4002)   # 先挂载 /tmp/jiritsu，否则下面的写探针一定失败
+            time.sleep(0.3)
         except Exception:
             pass
-        time.sleep(0.5)
-    if not ok:
-        return False
-    try:
-        j.jiritsu(0x400D)
+        j.select('/tmp/jiritsu/.m3health')
+        st, _ = j.jiritsu(16, b'\x00\xff\x00ok')
+        if st != 0:
+            return False
+        j.select('/tmp/jiritsu/.m3health')
+        st, d = j.jiritsu(17, b'\x00\xff\x00')
+        return st == 0 and d == b'ok'
     except Exception:
-        pass
-    return True
+        return False
 
 
 LAST_ERROR = ''

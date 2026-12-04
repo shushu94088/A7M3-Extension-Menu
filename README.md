@@ -12,7 +12,7 @@
   <a href="https://github.com/shushu94088/A7M3-Extension-Menu/releases"><img src="https://img.shields.io/github/v/release/shushu94088/A7M3-Extension-Menu?style=flat-square" height="20" alt="Release"></a>
 </p>
 
-<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.18</h1>
+<h1 align="center">A7M3-Extension-Menu · 稳定版 v2.19</h1>
 
 <p align="center">
   <b>索尼 A7M3（ILCE-7M3）4.04 纯 RAM 拓展菜单插件</b><br>

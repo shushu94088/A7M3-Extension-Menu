@@ -1,7 +1,7 @@
 @echo off
 chcp 936 >nul 2>&1
 setlocal enabledelayedexpansion
-title A7M3 拓展菜单 · 稳定版控制台 v2.18
+title A7M3 拓展菜单 · 稳定版控制台 v2.19
 color 0A
 
 set "ROOT=%~dp0"
@@ -45,7 +45,7 @@ if not defined PY (
 :MENU
 cls
 echo ================================================================
-echo            A7M3 拓展菜单 · 稳定版控制台 v2.18
+echo            A7M3 拓展菜单 · 稳定版控制台 v2.19
 echo            14 项 3 页 · 配置 LUT / 快门音效 / 回放焦点
 echo ================================================================
 echo   Python: "%PY%"

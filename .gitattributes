@@ -1,4 +1,3 @@
-# v2.18: driver binaries (libusb-win32) must stay byte-identical
 driver/** -text
 *.inf -text
 *.cat -text
