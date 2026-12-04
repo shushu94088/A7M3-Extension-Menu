@@ -76,8 +76,8 @@
 #define NPAGES        3u        /* 16 项拆 6+6+4 */
 #define MAX_PAGE_ROWS 6u
 #define MAX_SND       16u
-#define MAX_OPTS      (MAX_SND + 1u)
-#define MAX_LUT       8u
+#define MAX_OPTS      20u   /* 音效 16+1 / LUT 12+1 取大者 */
+#define MAX_LUT       12u
 #define LUT_DIR       "/tmp/jiritsu/luts"
 #define LUT_CMD_PATH  "/tmp/jiritsu/lut_cmd.txt"
 
@@ -302,7 +302,7 @@ static void cfg_from_sel(void)
     g_cfg.b[M3_CFGIDX_TOUCH] = (g_sel[2] == 0u) ? 1u : 0u;
     g_cfg.b[M3_CFGIDX_SFXMODE] = (unsigned char)(g_sel[3] & 3u);
     g_cfg.b[M3_CFGIDX_VOL] = (unsigned char)(g_sel[4] % 3u);
-    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[8] % 17u);
+    g_cfg.b[M3_CFGIDX_LUT] = (unsigned char)(g_sel[8] % 13u);
     g_cfg.b[M3_CFGIDX_ASPECT] = (unsigned char)(g_sel[11] % 13u);
     g_cfg.b[M3_CFGIDX_ASTYLE] = (unsigned char)(g_sel[12] % 4u);
     g_cfg.b[M3_CFGIDX_AGUIDE] = (unsigned char)(g_sel[13] % 3u);
@@ -314,7 +314,7 @@ static void sel_from_cfg(void)
     g_sel[2] = g_cfg.b[M3_CFGIDX_TOUCH] ? 0u : 1u;
     g_sel[3] = g_cfg.b[M3_CFGIDX_SFXMODE] & 3u;
     g_sel[4] = g_cfg.b[M3_CFGIDX_VOL] % 3u;
-    g_sel[8] = g_cfg.b[M3_CFGIDX_LUT] % 17u;
+    g_sel[8] = g_cfg.b[M3_CFGIDX_LUT] % 13u;
     g_sel[11] = g_cfg.b[M3_CFGIDX_ASPECT] % 13u;
     g_sel[12] = g_cfg.b[M3_CFGIDX_ASTYLE] % 4u;
     g_sel[13] = g_cfg.b[M3_CFGIDX_AGUIDE] % 3u;
@@ -1137,10 +1137,10 @@ static void full_install(void)
     g_rescan_req = 1;   /* v2.6: SD 首扫走 rcv 异步（构造期不做 SD IO） */
     read_cur();
     set_scan_text(g_nsnd, 0);
-    g_nopts[5] = MAX_OPTS;                 /* 恒建满槽 17（内置 1 + 音效 16）；空槽由 mgr_dis2 隐藏
+    g_nopts[5] = 17u;   /* 内置 1 + 音效 16 固定 */                 /* 恒建满槽 17（内置 1 + 音效 16）；空槽由 mgr_dis2 隐藏
                                           * （A7R3 "静态槽表 + isDisableVal 空槽隐藏" 同款，
                                           *   避免回调里重建节点——doc 31 红线） */
-    if (g_nopts[5] > MAX_OPTS) g_nopts[5] = MAX_OPTS;
+    if (g_nopts[5] > MAX_OPTS) g_nopts[5] = 17u;   /* 内置 1 + 音效 16 固定 */
     g_nopts[8] = g_nluts + 1u;            /* 关闭 1 + 实际 LUT 数 */
     if (g_nopts[8] > MAX_OPTS) g_nopts[8] = MAX_OPTS;
 

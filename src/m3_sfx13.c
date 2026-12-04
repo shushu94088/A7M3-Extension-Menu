@@ -508,41 +508,51 @@ static unsigned long sd_read_file(char drive, const char *fname, unsigned char *
             return 0;
         }
     }
-    /* 路径 "<盘符>:\SHUTTER_SFX\<文件名>" */
-    path[k++] = drive; path[k++] = ':'; path[k++] = '\\';
-    { const char *s = "SHUTTER_SFX"; while (*s && k < 70u) path[k++] = *s++; }
-    path[k++] = '\\';
-    { unsigned i = 0; while (fname[i] && k < 78u) path[k++] = fname[i++]; }
-    path[k] = 0;
+    /* v2.20 修复：扫描目录为 SFX/，播放优先 SFX/；旧版 SHUTTER_SFX/ 目录作为兜底 */
     {
-        /* pf2 族（FAT 通用）：set_ctx → fopen/fread/fclose */
-        void *ctx = in_seg((unsigned int)drv + 0x250u, 4u)
-                    ? *(void *const *)((const char *)drv + 0x250) : 0;
-        void *fp = 0;
-        if (ctx) ((fsys_set_ctx_fn)(g_fsys + FSYS_SET_CONTEXT))(ctx);
-        fp = ((pf2_fopen_fn)(g_fsys + FSYS_PF2_FOPEN))(path, "r");
-        if (fp) {
-            while (total < cap) {
-                unsigned int n = ((pf2_fread_fn)(g_fsys + FSYS_PF2_FREAD))(buf + total, 1u,
-                                                                          (unsigned int)(cap - total), fp);
-                if (n == 0u) break;
-                total += n;
-            }
-            ((pf2_fclose_fn)(g_fsys + FSYS_PF2_FCLOSE))(fp);
-            got = 1;
-        } else {
-            /* TNtfs 族兜底（exFAT，m3_shutprobe 真机实证：t_fopen(r0 忽略)） */
-            void *tfp = ((tn_fopen_fn)(g_fsys + FSYS_TNTFS_FOPEN))(0u, path, "r");
-            if (tfp) {
-                while (total < cap) {
-                    int n = ((tn_fread_fn)(g_fsys + FSYS_TNTFS_FREAD))(tfp, buf + total,
-                                                                       (int)(cap - total));
-                    if (n <= 0) break;
-                    total += (unsigned long)n;
+        static const char *const dirs[2] = { "SFX", "SHUTTER_SFX" };
+        int d;
+        for (d = 0; d < 2 && !got; d++) {
+            const char *s = dirs[d];
+            total = 0;
+            k = 0;
+            path[k++] = drive; path[k++] = ':'; path[k++] = '\\';
+            while (*s && k < 70u) path[k++] = *s++;
+            path[k++] = '\\';
+            { unsigned i2 = 0; while (fname[i2] && k < 78u) path[k++] = fname[i2++]; }
+            path[k] = 0;
+            {
+                /* pf2 族（FAT 通用）：set_ctx → fopen/fread/fclose */
+                void *ctx = in_seg((unsigned int)drv + 0x250u, 4u)
+                            ? *(void *const *)((const char *)drv + 0x250) : 0;
+                void *fp = 0;
+                if (ctx) ((fsys_set_ctx_fn)(g_fsys + FSYS_SET_CONTEXT))(ctx);
+                fp = ((pf2_fopen_fn)(g_fsys + FSYS_PF2_FOPEN))(path, "r");
+                if (fp) {
+                    while (total < cap) {
+                        unsigned int n = ((pf2_fread_fn)(g_fsys + FSYS_PF2_FREAD))(buf + total, 1u,
+                                                                                  (unsigned int)(cap - total), fp);
+                        if (n == 0u) break;
+                        total += n;
+                    }
+                    ((pf2_fclose_fn)(g_fsys + FSYS_PF2_FCLOSE))(fp);
+                    got = 1;
+                } else {
+                    /* TNtfs 族兜底（exFAT，m3_shutprobe 真机实证：t_fopen(r0 忽略)） */
+                    void *tfp = ((tn_fopen_fn)(g_fsys + FSYS_TNTFS_FOPEN))(0u, path, "r");
+                    if (tfp) {
+                        while (total < cap) {
+                            int n = ((tn_fread_fn)(g_fsys + FSYS_TNTFS_FREAD))(tfp, buf + total,
+                                                                               (int)(cap - total));
+                            if (n <= 0) break;
+                            total += (unsigned long)n;
+                        }
+                        ((tn_fclose_fn)(g_fsys + FSYS_TNTFS_FCLOSE))(tfp);
+                        got = 1;
+                    }
                 }
-                ((tn_fclose_fn)(g_fsys + FSYS_TNTFS_FCLOSE))(tfp);
-                got = 1;
             }
+            if (!got) total = 0;
         }
     }
     ((fsys_unlock_fn)(g_fsys + FSYS_UNLOCK_DEV))(mutex_id);
