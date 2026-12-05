@@ -156,6 +156,9 @@ echo.
 echo [2/4] 挂载 /tmp_bt ...
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh"
 echo.
+echo [2.5/4] 同步可信原厂色彩基线（用于修复恢复原厂色彩）...
+"%PY%" "%ROOT%scripts\cam_factory_sync.py"
+echo.
 echo [3/4] 注入插件（逐个）...
 set "INJFAIL="
 for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
@@ -256,6 +259,7 @@ goto MENU
 :DO_INJECT
 "%PY%" "%ROOT%scripts\cam_prep_v2.py" 2>nul
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh" 2>nul
+"%PY%" "%ROOT%scripts\cam_factory_sync.py" >nul 2>&1
 for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
   if exist "%ROOT%plugins\%%S" (
     set "PLUGIN_PATH=%ROOT%plugins\%%S"

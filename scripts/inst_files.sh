@@ -1,4 +1,5 @@
 echo "== stage dir setup =="
+mkdir -p /tmp/jiritsu/luts 2>/dev/null
 S=/tmp_bt
 if ! touch $S/.wt 2>/dev/null; then
   echo "tmp_bt not writable (bt-daemon ro mount?) -> mounting tmpfs"

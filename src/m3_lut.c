@@ -37,6 +37,8 @@
 #define LUT_CMD_PATH  "/tmp/jiritsu/lut_cmd.txt"
 #define LUT_CUR_PATH  "/tmp/jiritsu/lut_cur.txt"   /* 上次应用令牌（本地名 或 "sd:<盘符>:<名>" 或 "R"） */
 #define ORIG_PATH     "/tmp/jiritsu/luts/originals.bin"
+#define ORIG_FACTORY_PATH "/tmp/jiritsu/luts/factory.bin"  /* PC 侧可信原厂表，优先于当前备份 */
+#define LUT_DIR_PATH  "/tmp/jiritsu/luts"
 #define GOT_RCV       0x0126d3e4u
 
 /* libbackup.so 偏移（docs/39 §2.2；Thumb 低 bit 在调用值里） */
@@ -65,6 +67,8 @@ static unsigned int g_lb = 0;
 static unsigned char g_orig[N_TABLES][LUT_BYTES];
 static unsigned char g_last[N_TABLES][LUT_BYTES];
 static unsigned char g_have_last[N_TABLES];
+static unsigned char g_fac[3u * LUT_BYTES] __attribute__((aligned(8)));
+static int g_orig_factory = 0;
 static unsigned char g_cand[3u * LUT_BYTES];      /* 候选表缓冲 */
 static volatile unsigned int g_ticks = 0;
 static int (*g_next_rcv)(unsigned int, void **, int) = 0;
@@ -259,12 +263,33 @@ static int apply_candidate(const unsigned char *tables3, unsigned ntab)
     return 0;
 }
 
+static int force_table(unsigned t)
+{
+    unsigned char chk[LUT_BYTES];
+    int rc, i;
+    long n;
+    if (!f_read || !f_write) return -1;
+    rc = f_write(3u, g_ids[t], g_orig[t]);
+    if (rc != (int)LUT_BYTES) return -4;
+    n = f_read(g_ids[t], chk);
+    if (n != (long)LUT_BYTES || !memeq(chk, g_orig[t], LUT_BYTES)) return -5;
+    for (i = 0; i < (int)LUT_BYTES; i++) g_last[t][i] = g_orig[t][i];
+    g_have_last[t] = 1;
+    return 0;
+}
+
 static int restore_all(void)
 {
     unsigned t, fails = 0;
-    for (t = 0; t < N_TABLES; t++)
-        if (write_table(t, g_orig[t], "restore") != 0) fails++;
-    Ls("LUT restore"); Lkv(" fails", fails); Lnl();
+    for (t = 0; t < N_TABLES; t++) {
+        if (g_orig_factory) {
+            if (force_table(t) != 0) { Ls("LUT force restore fail t="); Ld2(t); Lnl(); fails++; }
+        } else if (write_table(t, g_orig[t], "restore") != 0) {
+            fails++;
+        }
+    }
+    Ls(g_orig_factory ? "LUT restore(factory)" : "LUT restore");
+    Lkv(" fails", fails); Lnl();
     return fails ? -1 : 0;
 }
 
@@ -472,6 +497,21 @@ static int load_originals(void)
     unsigned char all[4][LUT_BYTES];
     unsigned int ids[4] = { ID_PREVIEW, ID_CAPTURE1, ID_CAPTURE2, 0x00030007u };
     unsigned t, i;
+    /* mkdir /tmp/jiritsu/luts（已存在 EEXIST 也当成功） */
+    (void)m3_syscall2(39, (long)LUT_DIR_PATH, 0777);
+    {   /* 优先使用 PC 侧可信原厂表：防止当前备份已被 LUT 污染后“恢复成 LUT” */
+        unsigned long fn = read_all(ORIG_FACTORY_PATH, (char *)g_fac, sizeof(g_fac));
+        if (fn == (unsigned long)(3u * LUT_BYTES)) {
+            for (t = 0; t < N_TABLES; t++)
+                for (i = 0; i < LUT_BYTES; i++)
+                    g_orig[t][i] = g_fac[t * LUT_BYTES + i];
+            g_orig_factory = 1;
+            Ls("orig from factory.bin\n");
+            dump_originals();
+            return 1;
+        }
+        Ls("factory.bin absent/invalid, fallback to current tables\n");
+    }
     for (t = 0; t < 4u; t++) {
         long n = f_read(ids[t], all[t]);
         if (n != (long)LUT_BYTES) { Ls("LUT orig read fail t="); Ld2(t); Lnl(); return 0; }
