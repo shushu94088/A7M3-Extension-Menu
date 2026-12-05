@@ -3,7 +3,7 @@ chcp 936 >nul 2>&1
 set "PYTHONIOENCODING=gbk"
 set "PYTHONUTF8=0"
 setlocal enabledelayedexpansion
-title A7M3 ÍØÕ¹²Ëµ¥ ¡¤ ÎÈ¶¨°æ¿ØÖÆÌ¨ v2.20
+title A7M3 æ‹“å±•èœå• Â· ç¨³å®šç‰ˆæ§åˆ¶å° v2.20
 color 0A
 
 set "ROOT=%~dp0"
@@ -11,7 +11,7 @@ set "PYTHONPATH=%ROOT%tools\camtool-win"
 set "PMCA_ROOT=%ROOT%tools\camtool-win\Sony-PMCA-RE-master"
 set "CAM_USB_TIMEOUT=60000"
 
-rem ---------- Python Ì½²â ----------
+rem ---------- Python æ¢æµ‹ ----------
 set "PY="
 where python >nul 2>nul
 if not errorlevel 1 (
@@ -38,39 +38,39 @@ if not defined PY for /d %%D in ("C:\Python3*") do (
 )
 if not defined PY if exist "%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe" set "PY=%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
 if not defined PY (
-  echo [X] Î´ÕÒµ½ Python 3£¡
-  echo     Çë°²×° python.org °æ²¢¹´Ñ¡ Add to PATH£»
-  echo     »ò°Ñ±ãĞ¯°æ½âÑ¹µ½±¾Ä¿Â¼ tools\python\ ÏÂ¡£
+  echo [X] æœªæ‰¾åˆ° Python 3ï¼
+  echo     è¯·å®‰è£… python.org ç‰ˆå¹¶å‹¾é€‰ Add to PATHï¼›
+  echo     æˆ–æŠŠä¾¿æºç‰ˆè§£å‹åˆ°æœ¬ç›®å½• tools\python\ ä¸‹ã€‚
   pause & exit /b 1
 )
 
 :MENU
 cls
 echo ================================================================
-echo            A7M3 ÍØÕ¹²Ëµ¥ ¡¤ ÎÈ¶¨°æ¿ØÖÆÌ¨ v2.20
-echo            14 Ïî 3 Ò³ ¡¤ ÅäÖÃ LUT / ¿ìÃÅÒôĞ§ / »Ø·Å½¹µã
+echo            A7M3 æ‹“å±•èœå• Â· ç¨³å®šç‰ˆæ§åˆ¶å° v2.20
+echo            14 é¡¹ 3 é¡µ Â· é…ç½® LUT / å¿«é—¨éŸ³æ•ˆ / å›æ”¾ç„¦ç‚¹
 echo ================================================================
 echo   Python: "%PY%"
-echo   °üÄ¿Â¼: "%ROOT%"
+echo   åŒ…ç›®å½•: "%ROOT%"
 echo.
-echo   [1] °²×°ÒÀÀµ£¨pyusb / pycryptodome / libusb-package£©
-echo   [2] Ò»¼ü×¢Èë 6 ²å¼ş£¨²Ëµ¥/ÒôĞ§/´¥Ãş/»Ø·Å½¹µã/LUT/Í¼±ê£©
-echo   [3] µ¼ÈëÔ¤ÖÃÂË¾µ£¨12 ¿îÉ«²Ê·ç¸ñ£©
-echo   [4] µ¼Èë×Ô¶¨Òå LUT£¨°Ñ .cube ÍÏ½øÀ´£©
-echo   [5] µ¼Èë×Ô¶¨Òå¿ìÃÅÒôĞ§£¨°Ñ .wav / .adf ÍÏ½øÀ´£©
-echo   [6] Ò»¼üÈ«Á÷³Ì£¨[1] + [2] + [3]£©
-echo   [7] ÇåÀíÏà»ú»º´æ£¨Ğ´ÈëÊ§°Ü / ·ÖÇøÂúÊ±ÓÃ£©
-echo   [8] ²é¿´Ïà»úÈÕÖ¾£¨ÅÅÕÏ£©
-echo   [9] ¼ì²é GitHub ¸üĞÂ
-echo   [G] ¾èÔùÖ§³Ö£¨´ò¿ª GitHub ¾èÔùÒ³£©
-echo   [S] ÉçÇø / ¹Ø×¢£¨GitHub ¡¤ QQÈº ¡¤ ¶¶Òô£©
-echo   [D] °²×° / ĞŞ¸´ USB Çı¶¯£¨°üÄÚ zadig-2.9.exe£©
-echo   [U] ¼ì²éÏà»ú USB Á¬½Ó / Çı¶¯×´Ì¬£¨×¢ÈëÊ§°ÜÏÈ¿´Õâ¸ö£©
-echo   [0] ÍË³ö
+echo   [1] å®‰è£…ä¾èµ–ï¼ˆpyusb / pycryptodome / libusb-packageï¼‰
+echo   [2] ä¸€é”®æ³¨å…¥ 6 æ’ä»¶ï¼ˆèœå•/éŸ³æ•ˆ/è§¦æ‘¸/å›æ”¾ç„¦ç‚¹/LUT/å›¾æ ‡ï¼‰
+echo   [3] å¯¼å…¥é¢„ç½®æ»¤é•œï¼ˆ12 æ¬¾è‰²å½©é£æ ¼ï¼‰
+echo   [4] å¯¼å…¥è‡ªå®šä¹‰ LUTï¼ˆæŠŠ .cube æ‹–è¿›æ¥ï¼‰
+echo   [5] å¯¼å…¥è‡ªå®šä¹‰å¿«é—¨éŸ³æ•ˆï¼ˆæŠŠ .wav / .adf æ‹–è¿›æ¥ï¼‰
+echo   [6] ä¸€é”®å…¨æµç¨‹ï¼ˆ[1] + [2] + [3]ï¼‰
+echo   [7] æ¸…ç†ç›¸æœºç¼“å­˜ï¼ˆå†™å…¥å¤±è´¥ / åˆ†åŒºæ»¡æ—¶ç”¨ï¼‰
+echo   [8] æŸ¥çœ‹ç›¸æœºæ—¥å¿—ï¼ˆæ’éšœï¼‰
+echo   [9] æ£€æŸ¥ GitHub æ›´æ–°
+echo   [G] æèµ æ”¯æŒï¼ˆæ‰“å¼€ GitHub æèµ é¡µï¼‰
+echo   [S] ç¤¾åŒº / å…³æ³¨ï¼ˆGitHub Â· QQç¾¤ Â· æŠ–éŸ³ï¼‰
+echo   [D] å®‰è£… / ä¿®å¤ USB é©±åŠ¨ï¼ˆåŒ…å†… zadig-2.9.exeï¼‰
+echo   [U] æ£€æŸ¥ç›¸æœº USB è¿æ¥ / é©±åŠ¨çŠ¶æ€ï¼ˆæ³¨å…¥å¤±è´¥å…ˆçœ‹è¿™ä¸ªï¼‰
+echo   [0] é€€å‡º
 echo.
 echo ================================================================
 set "CHOICE="
-set /p "CHOICE=ÇëÊäÈëºó»Ø³µ£¨1-8 / 9=¸üĞÂ G=¾èÔù S=ÉçÇø D=Çı¶¯ U=USBÕï¶Ï 0=ÍË³ö£©: "
+set /p "CHOICE=è¯·è¾“å…¥åå›è½¦ï¼ˆ1-8 / 9=æ›´æ–° G=æèµ  S=ç¤¾åŒº D=é©±åŠ¨ U=USBè¯Šæ–­ 0=é€€å‡ºï¼‰: "
 if "%CHOICE%"=="1" goto DEPS
 if "%CHOICE%"=="2" goto INJECT
 if "%CHOICE%"=="3" goto PRESETS
@@ -85,7 +85,7 @@ if /i "%CHOICE%"=="s" goto SOCIAL
 if /i "%CHOICE%"=="d" goto DRIVER
 if /i "%CHOICE%"=="u" goto USBCHK
 if "%CHOICE%"=="0" goto EXIT
-echo ÎŞĞ§Ñ¡Ôñ
+echo æ— æ•ˆé€‰æ‹©
 timeout /t 2 >nul
 goto MENU
 
@@ -96,14 +96,14 @@ for %%F in ("plugins\m3_tab7d.so" "plugins\m3_sfx13.so" "plugins\m3_touch_cfg.so
 )
 if defined MISS (
   echo.
-  echo [X] °²×°°ü²»ÍêÕû£¡ÒÔÏÂÎÄ¼şÈ±Ê§£º
+  echo [X] å®‰è£…åŒ…ä¸å®Œæ•´ï¼ä»¥ä¸‹æ–‡ä»¶ç¼ºå¤±ï¼š
   echo    !MISS!
   echo.
-  echo     µ±Ç°Ä¿Â¼: "%ROOT%"
-  echo     ½â¾ö£º
-  echo       1. È·ÈÏÉÏÃæÄ¿Â¼ÀïÄÜ¿´µ½ plugins\ scripts\ tools\ Èı¸öÎÄ¼ş¼Ğ£¨bat ÒªºÍËüÃÇÍ¬¼¶£©
-  echo       2. ²»ÒªÖ»¸´ÖÆ .bat µ¥¶ÀÔËĞĞ£»²»ÒªË«»÷Ñ¹Ëõ°üÀïµÄ bat£¨Windows Ö»ÁÙÊ±½âÑ¹µ¥¸öÎÄ¼ş£©
-  echo       3. ÕıÈ·×ö·¨£ºÓÒ¼ü zip -> È«²¿½âÑ¹µ½ĞÂÎÄ¼ş¼Ğ -> ½øÈëĞÂÎÄ¼ş¼ĞË«»÷ bat
+  echo     å½“å‰ç›®å½•: "%ROOT%"
+  echo     è§£å†³ï¼š
+  echo       1. ç¡®è®¤ä¸Šé¢ç›®å½•é‡Œèƒ½çœ‹åˆ° plugins\ scripts\ tools\ ä¸‰ä¸ªæ–‡ä»¶å¤¹ï¼ˆbat è¦å’Œå®ƒä»¬åŒçº§ï¼‰
+  echo       2. ä¸è¦åªå¤åˆ¶ .bat å•ç‹¬è¿è¡Œï¼›ä¸è¦åŒå‡»å‹ç¼©åŒ…é‡Œçš„ batï¼ˆWindows åªä¸´æ—¶è§£å‹å•ä¸ªæ–‡ä»¶ï¼‰
+  echo       3. æ­£ç¡®åšæ³•ï¼šå³é”® zip -> å…¨éƒ¨è§£å‹åˆ°æ–°æ–‡ä»¶å¤¹ -> è¿›å…¥æ–°æ–‡ä»¶å¤¹åŒå‡» bat
   pause
   exit /b 1
 )
@@ -111,121 +111,127 @@ exit /b 0
 
 :DEPS
 cls
-echo === °²×°ÒÀÀµ£¨Python: "%PY%"£© ===
+echo === å®‰è£…ä¾èµ–ï¼ˆPython: "%PY%"ï¼‰ ===
 "%PY%" -m pip install pyusb pycryptodome libusb-package --quiet
 if errorlevel 1 (
-  echo [!] Õû°ü°²×°Ê§°Ü£¬Öğ¸ö°²×° ...
+  echo [!] æ•´åŒ…å®‰è£…å¤±è´¥ï¼Œé€ä¸ªå®‰è£… ...
   "%PY%" -m pip install pyusb --quiet
   "%PY%" -m pip install pycryptodome --quiet
   "%PY%" -m pip install libusb-package --quiet
 )
 "%PY%" -c "import usb; from Crypto.Hash import SHA256" >nul 2>nul
 if errorlevel 1 (
-  echo [!] ÒÀÀµÈÔÈ±Ê§£¬ÇëÊÖ¶¯ÔËĞĞ:
+  echo [!] ä¾èµ–ä»ç¼ºå¤±ï¼Œè¯·æ‰‹åŠ¨è¿è¡Œ:
   echo     "%PY%" -m pip install pyusb pycryptodome
 ) else (
-  echo [OK] ÒÀÀµÆëÈ«
+  echo [OK] ä¾èµ–é½å…¨
 )
 pause
 goto MENU
 
 :INJECT
 cls
-echo === Ò»¼ü×¢Èë 6 ²å¼ş£¨°²È«¼¯£© ===
-echo ÒªÇó£ºÏà»ú¹Ì¼ş 4.04¡¢USB Á¬½Ó¡¢libusb-win32 Çı¶¯£¨0x0C02 + 0x0336£©
+echo === ä¸€é”®æ³¨å…¥ 6 æ’ä»¶ï¼ˆå®‰å…¨é›†ï¼‰ ===
+echo è¦æ±‚ï¼šç›¸æœºå›ºä»¶ 4.04ã€USB è¿æ¥ã€libusb-win32 é©±åŠ¨ï¼ˆ0x0C02 + 0x0336ï¼‰
 echo.
 call :PRECHECK
 if errorlevel 1 goto MENU
 echo.
-echo [0/4] ¼ì²éÏà»ú USB Á¬½Ó...
+echo [0/4] æ£€æŸ¥ç›¸æœº USB è¿æ¥...
 "%PY%" "%ROOT%tools\usb_check.py" --quick
 if errorlevel 1 (
   echo.
-  echo [X] Ã»¼ì²âµ½¿É×¢ÈëµÄ Sony Ïà»ú£¨054C:0C02 / 0x0336£©
-  echo     1. Ïà»ú£ºÉèÖÃ - USB Á¬½Ó - º£Á¿´æ´¢Æ÷£¨²»Òª MTP/×Ô¶¯£©
-  echo     2. ÏÈÔËĞĞ°üÄÚ Çı¶¯ĞŞ¸´.bat£¨¹ÜÀíÔ±£¬×Ô¶¯°ó¶¨ 0x0C02 + 0x0336£©
-  echo     3. ÈÔÊ§°Ü£º¿ØÖÆÌ¨ [D] ÓÃ Zadig ¸ø¶ÔÓ¦Éè±¸ÊÖ¶¯×° libusb-win32
-  echo     4. »»Ô­×°Ïß/¿Ú; ¹Øµô Imaging Edge / PlayMemories
-  echo     ÏêÏ¸Õï¶ÏÇë°´ [U] ¼ì²é USB Éè±¸
+  echo [X] æ²¡æ£€æµ‹åˆ°å¯æ³¨å…¥çš„ Sony ç›¸æœºï¼ˆ054C:0C02 / 0x0336ï¼‰
+  echo     1. ç›¸æœºï¼šè®¾ç½® - USB è¿æ¥ - æµ·é‡å­˜å‚¨å™¨ï¼ˆä¸è¦ MTP/è‡ªåŠ¨ï¼‰
+  echo     2. å…ˆè¿è¡ŒåŒ…å†… é©±åŠ¨ä¿®å¤.batï¼ˆç®¡ç†å‘˜ï¼Œè‡ªåŠ¨ç»‘å®š 0x0C02 + 0x0336ï¼‰
+  echo     3. ä»å¤±è´¥ï¼šæ§åˆ¶å° [D] ç”¨ Zadig ç»™å¯¹åº”è®¾å¤‡æ‰‹åŠ¨è£… libusb-win32
+  echo     4. æ¢åŸè£…çº¿/å£; å…³æ‰ Imaging Edge / PlayMemories
+  echo     è¯¦ç»†è¯Šæ–­è¯·æŒ‰ [U] æ£€æŸ¥ USB è®¾å¤‡
   pause
   goto MENU
 )
-echo [1/4] ÉÏ´«¿ìÃÅÒôĞ§£¨ÎŞÑù±¾Ê±±¾µØ×Ô¶¯ºÏ³É£©...
+echo [1/4] ä¸Šä¼ å¿«é—¨éŸ³æ•ˆï¼ˆæ— æ ·æœ¬æ—¶æœ¬åœ°è‡ªåŠ¨åˆæˆï¼‰...
 "%PY%" "%ROOT%scripts\cam_prep_v2.py"
 echo.
-echo [2/4] ¹ÒÔØ /tmp_bt ...
+echo [2/4] æŒ‚è½½ /tmp_bt ...
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh"
 echo.
-echo [3/4] ×¢Èë²å¼ş£¨Ò»´ÎÁ¬½Ó£¬ÅúÁ¿×¢Èë 6 ¸ö£©...
+echo [3/4] æ³¨å…¥æ’ä»¶ï¼ˆé€ä¸ªï¼‰...
 set "INJFAIL="
-set "PLUGIN_PATHS=%ROOT%plugins\m3_tab7d.so;%ROOT%plugins\m3_sfx13.so;%ROOT%plugins\m3_touch_cfg.so;%ROOT%plugins\m3_pbfocus.so;%ROOT%plugins\m3_lut.so;%ROOT%plugins\m3_tabicon.so"
-"%PY%" "%ROOT%scripts\cam_run_plugin.py" > "%TEMP%\m3inj.log" 2>&1
-type "%TEMP%\m3inj.log"
-findstr /C:"ALL_OK=0" "%TEMP%\m3inj.log" >nul 2>nul
-if errorlevel 1 (
-  echo [X] ÅúÁ¿×¢ÈëÎ´È«²¿³É¹¦£¨¼ûÉÏ·½ÈÕÖ¾£©
-  set "INJFAIL=1"
-) else (
-  echo [OK] 6 ¸ö²å¼şÒÑÅúÁ¿×¢Èë
+for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
+  if exist "%ROOT%plugins\%%S" (
+    set "PLUGIN_PATH=%ROOT%plugins\%%S"
+    echo   - %%S ...
+    "%PY%" "%ROOT%scripts\cam_run_plugin.py" > "%TEMP%\m3inj.log" 2>&1
+    findstr /C:"RESULT: dlopen OK" "%TEMP%\m3inj.log" >nul 2>nul
+    if errorlevel 1 (
+      echo     [!] æ³¨å…¥å¤±è´¥ï¼Œé”™è¯¯è¾“å‡ºï¼š
+      type "%TEMP%\m3inj.log"
+      set "INJFAIL=1"
+    ) else (
+      echo     [OK]
+    )
+  )
 )
 echo.
-echo [¼ì²é] ²å¼şÓ³Éä¶ÎÊı¼ûÉÏ·½ÈÕÖ¾ PLUGIN_SEGS£¨ÆÚÍû 18 = 6 ²å¼ş x 3 ¶Î£©¡£
+echo [æ£€æŸ¥] æ’ä»¶æ˜ å°„æ®µæ•°ï¼ˆæœŸæœ› 18 = 6 æ’ä»¶ x 3 æ®µï¼›å°‘äºæ­¤è¯´æ˜æœ‰æ’ä»¶æ²¡æ³¨å…¥æˆåŠŸï¼‰...
+"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
 echo.
-echo [4/4] ´ÓÄãµÄÏà»úµ¼³ö LUT »ùÏß£¨½ö±£´æµ½±¾»ú tools\originals.bin£©...
+echo [4/4] ä»ä½ çš„ç›¸æœºå¯¼å‡º LUT åŸºçº¿ï¼ˆä»…ä¿å­˜åˆ°æœ¬æœº tools\originals.binï¼‰...
 "%PY%" "%ROOT%scripts\cam_pull_originals.py"
 echo.
 if defined INJFAIL (
-  echo [X] ÓĞ²å¼ş×¢ÈëÊ§°Ü£¡
-  echo     - ³£¼ûÔ­Òò£ºÏà»úÃ»Á¬ USB / Ã»½ø¡¸º£Á¿´æ´¢Æ÷¡¹/ Çı¶¯Î´×° / Python È± pyusb
-  echo     - ÏÈ [1] ×°ÒÀÀµ£¬ÔÙ¶ÏµçÖØÆôÏà»ú£¬È»ºóÖ»ÅÜÒ»´Î [2]
+  echo [X] æœ‰æ’ä»¶æ³¨å…¥å¤±è´¥ï¼
+  echo     - å¸¸è§åŸå› ï¼šç›¸æœºæ²¡è¿ USB / æ²¡è¿›ã€Œæµ·é‡å­˜å‚¨å™¨ã€/ é©±åŠ¨æœªè£… / Python ç¼º pyusb
+  echo     - å…ˆ [1] è£…ä¾èµ–ï¼Œå†æ–­ç”µé‡å¯ç›¸æœºï¼Œç„¶ååªè·‘ä¸€æ¬¡ [2]
 ) else (
-  echo [OK] ×¢ÈëÍê³É£¡
-  echo      MENU µÚ 7 Àà¡¸ÍØÕ¹²Ëµ¥¡¹£º14 Ïî 3 Ò³£¨6+6+2£©
-  echo      µÚ 1 Ò³£ºÆÁ±ÎÆØ¹â²¹³¥²¨ÂÖ / Ïà²áÏÔÊ¾½¹µãÎ»ÖÃ / ²Ëµ¥´¥Ãş¿ØÖÆ / ¿ìÃÅ×Ô¶¨ÒåÒôĞ§ / ¿ìÃÅÒôĞ§ÒôÁ¿ / Ñ¡Ôñ¿ìÃÅÒôĞ§
-  echo      µÚ 2 Ò³£ºË¢ĞÂÒôĞ§ÁĞ±í / »Ö¸´È«²¿Ä¬ÈÏ / ×Ô¶¨Òå LUT / »Ö¸´Ô­³§É«²Ê / ¿ìÃÅ´ÎÊı / ¹¹Í¼±ÈÀıÕÚÕÖ
-  echo      µÚ 3 Ò³£ºÕÚÕÖÅ¨¶È / ¹¹Í¼¸¨ÖúÏß
+  echo [OK] æ³¨å…¥å®Œæˆï¼
+  echo      MENU ç¬¬ 7 ç±»ã€Œæ‹“å±•èœå•ã€ï¼š14 é¡¹ 3 é¡µï¼ˆ6+6+2ï¼‰
+  echo      ç¬¬ 1 é¡µï¼šå±è”½æ›å…‰è¡¥å¿æ³¢è½® / ç›¸å†Œæ˜¾ç¤ºç„¦ç‚¹ä½ç½® / èœå•è§¦æ‘¸æ§åˆ¶ / å¿«é—¨è‡ªå®šä¹‰éŸ³æ•ˆ / å¿«é—¨éŸ³æ•ˆéŸ³é‡ / é€‰æ‹©å¿«é—¨éŸ³æ•ˆ
+  echo      ç¬¬ 2 é¡µï¼šåˆ·æ–°éŸ³æ•ˆåˆ—è¡¨ / æ¢å¤å…¨éƒ¨é»˜è®¤ / è‡ªå®šä¹‰ LUT / æ¢å¤åŸå‚è‰²å½© / å¿«é—¨æ¬¡æ•° / æ„å›¾æ¯”ä¾‹é®ç½©
+  echo      ç¬¬ 3 é¡µï¼šé®ç½©æµ“åº¦ / æ„å›¾è¾…åŠ©çº¿
 )
 pause
 goto MENU
 
 :PRESETS
 cls
-echo === µ¼ÈëÔ¤ÖÃÂË¾µ£¨12 ¿î£© ===
+echo === å¯¼å…¥é¢„ç½®æ»¤é•œï¼ˆ12 æ¬¾ï¼‰ ===
 call :PRECHECK
 if errorlevel 1 goto MENU
 if exist "%ROOT%tools\preset_import.py" (
   "%PY%" "%ROOT%tools\preset_import.py"
 ) else (
-  echo [X] tools\preset_import.py ²»´æÔÚ£¨°²×°°ü²»ÍêÕû£©
+  echo [X] tools\preset_import.py ä¸å­˜åœ¨ï¼ˆå®‰è£…åŒ…ä¸å®Œæ•´ï¼‰
 )
 pause
 goto MENU
 
 :LUT
 cls
-echo === µ¼Èë×Ô¶¨Òå LUT ===
-echo °Ñ .cube ÎÄ¼şÍÏµ½±¾´°¿Ú£¨»òÊÖ¶¯ÊäÈëÂ·¾¶£©£¬»Ø³µÈ·ÈÏ£º
+echo === å¯¼å…¥è‡ªå®šä¹‰ LUT ===
+echo æŠŠ .cube æ–‡ä»¶æ‹–åˆ°æœ¬çª—å£ï¼ˆæˆ–æ‰‹åŠ¨è¾“å…¥è·¯å¾„ï¼‰ï¼Œå›è½¦ç¡®è®¤ï¼š
 set "CUBEFILE="
-set /p "CUBEFILE=Â·¾¶: "
+set /p "CUBEFILE=è·¯å¾„: "
 if not defined CUBEFILE goto MENU
 set "CUBEFILE=%CUBEFILE:"=%"
 if not exist "%CUBEFILE%" (
-  echo [X] ÕÒ²»µ½ÎÄ¼ş: "%CUBEFILE%"
+  echo [X] æ‰¾ä¸åˆ°æ–‡ä»¶: "%CUBEFILE%"
   pause
   goto MENU
 )
 "%PY%" "%ROOT%tools\lut_import.py" "%CUBEFILE%"
 echo.
-echo ÌáÊ¾£ºÁ¢¿Ì¿´Ğ§¹ûĞèÇĞÒ»´Î¡¸´´Òâ·ç¸ñ¡¹Ë¢ĞÂÈ¡¾°»º´æ
+echo æç¤ºï¼šç«‹åˆ»çœ‹æ•ˆæœéœ€åˆ‡ä¸€æ¬¡ã€Œåˆ›æ„é£æ ¼ã€åˆ·æ–°å–æ™¯ç¼“å­˜
 pause
 goto MENU
 
 :SOUND
 cls
-echo === µ¼Èë×Ô¶¨Òå¿ìÃÅÒôĞ§ ===
-echo °Ñ .wav / .adf ÎÄ¼şÍÏµ½±¾´°¿Ú£¨»òÏÈ·Å½ø sounds Ä¿Â¼£¬Ö±½Ó»Ø³µ=µ¼ÈëÈ«²¿£©
+echo === å¯¼å…¥è‡ªå®šä¹‰å¿«é—¨éŸ³æ•ˆ ===
+echo æŠŠ .wav / .adf æ–‡ä»¶æ‹–åˆ°æœ¬çª—å£ï¼ˆæˆ–å…ˆæ”¾è¿› sounds ç›®å½•ï¼Œç›´æ¥å›è½¦=å¯¼å…¥å…¨éƒ¨ï¼‰
 set "SNDFILE="
-set /p "SNDFILE=Â·¾¶£¨¿ÉÁô¿Õ£©: "
+set /p "SNDFILE=è·¯å¾„ï¼ˆå¯ç•™ç©ºï¼‰: "
 if not defined SNDFILE (
   "%PY%" "%ROOT%tools\sound_import.py"
 ) else (
@@ -236,42 +242,47 @@ goto MENU
 
 :ALL
 cls
-echo === Ò»¼üÈ«Á÷³Ì£ºÒÀÀµ + ×¢Èë + Ô¤ÖÃÂË¾µ ===
+echo === ä¸€é”®å…¨æµç¨‹ï¼šä¾èµ– + æ³¨å…¥ + é¢„ç½®æ»¤é•œ ===
 call :PRECHECK
 if errorlevel 1 goto MENU
 "%PY%" -m pip install pyusb pycryptodome libusb-package --quiet 2>nul
 call :DO_INJECT
 if exist "%ROOT%tools\preset_import.py" "%PY%" "%ROOT%tools\preset_import.py" 2>nul
 echo.
-echo [OK] È«Á÷³ÌÍê³É£¡´ò¿ªÏà»ú MENU ¼ì²éµÚ 7 Àà¡¸ÍØÕ¹²Ëµ¥¡¹
+echo [OK] å…¨æµç¨‹å®Œæˆï¼æ‰“å¼€ç›¸æœº MENU æ£€æŸ¥ç¬¬ 7 ç±»ã€Œæ‹“å±•èœå•ã€
 pause
 goto MENU
 
 :DO_INJECT
 "%PY%" "%ROOT%scripts\cam_prep_v2.py" 2>nul
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh" 2>nul
-set "PLUGIN_PATHS=%ROOT%plugins\m3_tab7d.so;%ROOT%plugins\m3_sfx13.so;%ROOT%plugins\m3_touch_cfg.so;%ROOT%plugins\m3_pbfocus.so;%ROOT%plugins\m3_lut.so;%ROOT%plugins\m3_tabicon.so"
-"%PY%" "%ROOT%scripts\cam_run_plugin.py" >nul 2>&1
+for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
+  if exist "%ROOT%plugins\%%S" (
+    set "PLUGIN_PATH=%ROOT%plugins\%%S"
+    "%PY%" "%ROOT%scripts\cam_run_plugin.py" >nul 2>&1
+  )
+)
 "%PY%" "%ROOT%scripts\cam_pull_originals.py" >nul 2>&1
 echo.
-echo [¼ì²é] ²å¼şÓ³Éä¶ÎÊı¼ûÉÏ·½ÈÕÖ¾ PLUGIN_SEGS£¨ÆÚÍû 18 = 6 ²å¼ş x 3 ¶Î£©¡£
+echo [æ£€æŸ¥] æ’ä»¶æ˜ å°„æ®µæ•°ï¼ˆæœŸæœ› 18 = 6 æ’ä»¶ x 3 æ®µï¼›å°‘äºæ­¤è¯´æ˜æœ‰æ’ä»¶æ²¡æ³¨å…¥æˆåŠŸï¼‰...
+"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
 echo.
 exit /b 0
 
 :CLEAN
 cls
-echo === ÇåÀíÏà»ú»º´æ£¨²»¸ÄÏµÍ³ÎÄ¼ş£© ===
+echo === æ¸…ç†ç›¸æœºç¼“å­˜ï¼ˆä¸æ”¹ç³»ç»Ÿæ–‡ä»¶ï¼‰ ===
 "%PY%" "%ROOT%scripts\cam_shell.py" "rm -f /tmp/jiritsu/plugin.so /tmp/jiritsu/plugin_v*.so /tmp_bt/plugin_*.so /tmp/jiritsu/u0*.bin /tmp/jiritsu/u1*.bin; rm -f /tmp/jiritsu/out_plugin.txt; df -k /tmp"
 pause
 goto MENU
 
 :LOGS
 cls
-echo === ²é¿´Ïà»úÈÕÖ¾ ===
-echo   1. tab7d£¨²Ëµ¥£©   2. sfx13£¨¿ìÃÅÉù£©   3. pbfocus£¨»Ø·Å½¹µã£©
-echo   4. dualhud£¨Ë«ÏÔ£¬ÒÑÍ£ÓÃ£©   5. È«²¿
+echo === æŸ¥çœ‹ç›¸æœºæ—¥å¿— ===
+echo   1. tab7dï¼ˆèœå•ï¼‰   2. sfx13ï¼ˆå¿«é—¨å£°ï¼‰   3. pbfocusï¼ˆå›æ”¾ç„¦ç‚¹ï¼‰
+echo   4. dualhudï¼ˆåŒæ˜¾ï¼Œå·²åœç”¨ï¼‰   5. å…¨éƒ¨
 set "LOGC="
-set /p "LOGC=Ñ¡Ôñ: "
+set /p "LOGC=é€‰æ‹©: "
 if "%LOGC%"=="1" "%PY%" "%ROOT%scripts\cam_shell.py" "cat /tmp/jiritsu/tab7d.txt"
 if "%LOGC%"=="2" "%PY%" "%ROOT%scripts\cam_shell.py" "cat /tmp/jiritsu/tab7sfx13.txt"
 if "%LOGC%"=="3" "%PY%" "%ROOT%scripts\cam_shell.py" "cat /tmp/jiritsu/tab7pb.txt"
@@ -282,9 +293,9 @@ goto MENU
 
 :UPDATE
 cls
-echo === ¼ì²é GitHub ¸üĞÂ ===
+echo === æ£€æŸ¥ GitHub æ›´æ–° ===
 if not exist "%ROOT%tools\check_update.py" (
-  echo [X] tools\check_update.py È±Ê§£¨°²×°°ü²»ÍêÕû£©
+  echo [X] tools\check_update.py ç¼ºå¤±ï¼ˆå®‰è£…åŒ…ä¸å®Œæ•´ï¼‰
   pause
   goto MENU
 )
@@ -295,10 +306,10 @@ goto MENU
 :DONATE
 cls
 echo ================================================================
-echo            ¸ĞĞ»Ö§³Ö A7M3 ÍØÕ¹²Ëµ¥£¡
+echo            æ„Ÿè°¢æ”¯æŒ A7M3 æ‹“å±•èœå•ï¼
 echo ================================================================
-echo  Èç¹ûÕâ¸öÏîÄ¿ÈÃÄãµÄ A7M3 »À·¢ĞÂÉú£¬»¶Ó­Í¶Î¹ Token ÖúÁ¦¿ª·¢¡£
-echo  ¼´½«ÓÃä¯ÀÀÆ÷´ò¿ª GitHub ²Ö¿â README£¨µ×²¿ÓĞ¡¸¾èÔù Token¡¹Ò»½Ú£©¡£
+echo  å¦‚æœè¿™ä¸ªé¡¹ç›®è®©ä½ çš„ A7M3 ç„•å‘æ–°ç”Ÿï¼Œæ¬¢è¿æŠ•å–‚ Token åŠ©åŠ›å¼€å‘ã€‚
+echo  å³å°†ç”¨æµè§ˆå™¨æ‰“å¼€ GitHub ä»“åº“ READMEï¼ˆåº•éƒ¨æœ‰ã€Œæèµ  Tokenã€ä¸€èŠ‚ï¼‰ã€‚
 echo.
 start "" "https://github.com/shushu94088/A7M3-Extension-Menu/blob/main/README.md"
 pause
@@ -307,11 +318,11 @@ goto MENU
 :SOCIAL
 cls
 echo ================================================================
-echo            ÉçÇø / ¹Ø×¢
+echo            ç¤¾åŒº / å…³æ³¨
 echo ================================================================
 echo   GitHub : https://github.com/shushu94088/A7M3-Extension-Menu
-echo   QQ Èº  : 854713912  £¨A7M3 ½»Á÷ÑĞ¾¿Ñ§Ï°£©
-echo   ¶¶Òô   : ËÑË÷ shushu94088£¨ÊóÊó£©»ñÈ¡¿ª·¢¶¯Ì¬Óë½Ì³Ì
+echo   QQ ç¾¤  : 854713912  ï¼ˆA7M3 äº¤æµç ”ç©¶å­¦ä¹ ï¼‰
+echo   æŠ–éŸ³   : æœç´¢ shushu94088ï¼ˆé¼ é¼ ï¼‰è·å–å¼€å‘åŠ¨æ€ä¸æ•™ç¨‹
 echo.
 start "" "https://github.com/shushu94088/A7M3-Extension-Menu"
 pause
@@ -320,32 +331,32 @@ goto MENU
 :USBCHK
 cls
 echo ================================================================
-echo            Ïà»ú USB Á¬½Ó / Çı¶¯×Ô¼ì
+echo            ç›¸æœº USB è¿æ¥ / é©±åŠ¨è‡ªæ£€
 echo ================================================================
 "%PY%" "%ROOT%tools\usb_check.py"
 echo.
-echo ÌáÊ¾£º×¢ÈëĞèÒª¡¸º£Á¿´æ´¢Æ÷¡¹Ä£Ê½ + 054C:0C02 ¿É¼û£»Ê§°ÜÏÈ¿´ÉÏÃæµÄÅĞ¶Ï¡£
+echo æç¤ºï¼šæ³¨å…¥éœ€è¦ã€Œæµ·é‡å­˜å‚¨å™¨ã€æ¨¡å¼ + 054C:0C02 å¯è§ï¼›å¤±è´¥å…ˆçœ‹ä¸Šé¢çš„åˆ¤æ–­ã€‚
 pause
 goto MENU
 :DRIVER
 cls
 echo ================================================================
-echo            °²×° / ĞŞ¸´ USB Çı¶¯£¨ÍÆ¼öÏÈ×Ô¶¯°ó¶¨£©
+echo            å®‰è£… / ä¿®å¤ USB é©±åŠ¨ï¼ˆæ¨èå…ˆè‡ªåŠ¨ç»‘å®šï¼‰
 echo ================================================================
-echo  [ÍÆ¼ö] Ë«»÷°üÄÚ Çı¶¯ĞŞ¸´.bat£¨¹ÜÀíÔ±£©¡ú ×Ô¶¯×° 0x0C02 + 0x0336 µÄ libusb-win32
-echo  [ÊÖ¶¯] ÒÔÏÂÊÇÓÃ Zadig ÊÖ¶¯°ó¶¨µÄ²½Öè£º
-echo  ±¾°üÒÑ¸½´ø¹Ù·½ Zadig£¨GPL-3.0£¬Ô´Âë github.com/pbatard/libwdi£©¡£
-echo  ²½Öè£º
-echo   1. ÔËĞĞ tools\camtool-win\zadig-2.9.exe£¨Ğè¹ÜÀíÔ±£©
+echo  [æ¨è] åŒå‡»åŒ…å†… é©±åŠ¨ä¿®å¤.batï¼ˆç®¡ç†å‘˜ï¼‰â†’ è‡ªåŠ¨è£… 0x0C02 + 0x0336 çš„ libusb-win32
+echo  [æ‰‹åŠ¨] ä»¥ä¸‹æ˜¯ç”¨ Zadig æ‰‹åŠ¨ç»‘å®šçš„æ­¥éª¤ï¼š
+echo  æœ¬åŒ…å·²é™„å¸¦å®˜æ–¹ Zadigï¼ˆGPL-3.0ï¼Œæºç  github.com/pbatard/libwdiï¼‰ã€‚
+echo  æ­¥éª¤ï¼š
+echo   1. è¿è¡Œ tools\camtool-win\zadig-2.9.exeï¼ˆéœ€ç®¡ç†å‘˜ï¼‰
 echo   2. Options -^> List All Devices
-echo   3. Ñ¡ÖĞ Sony Ïà»ú£¨ILCE-7M3 / 054C:...£©
-echo   4. Çı¶¯Ñ¡ libusb-win32£¬µã Install / Reinstall
-echo   5. ×°ºÃºó°Î²å USB£¨»òÖØÆôÏà»ú£©
+echo   3. é€‰ä¸­ Sony ç›¸æœºï¼ˆILCE-7M3 / 054C:...ï¼‰
+echo   4. é©±åŠ¨é€‰ libusb-win32ï¼Œç‚¹ Install / Reinstall
+echo   5. è£…å¥½åæ‹”æ’ USBï¼ˆæˆ–é‡å¯ç›¸æœºï¼‰
 echo.
 if exist "%ROOT%tools\camtool-win\zadig-2.9.exe" (
   start "" "%ROOT%tools\camtool-win\zadig-2.9.exe"
 ) else (
-  echo [i] °üÄÚÎ´ÕÒµ½ zadig-2.9.exe£¬¸ÄÎª´ò¿ª¹Ù·½ÏÂÔØÒ³
+  echo [i] åŒ…å†…æœªæ‰¾åˆ° zadig-2.9.exeï¼Œæ”¹ä¸ºæ‰“å¼€å®˜æ–¹ä¸‹è½½é¡µ
   start "" "https://zadig.akeo.ie/"
 )
 pause
