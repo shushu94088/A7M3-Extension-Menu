@@ -1,5 +1,7 @@
 @echo off
 chcp 936 >nul 2>&1
+set "PYTHONIOENCODING=gbk"
+set "PYTHONUTF8=0"
 setlocal enabledelayedexpansion
 set ROOT=%~dp0
 set PKG=%ROOT%

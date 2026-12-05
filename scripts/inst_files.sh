@@ -11,8 +11,8 @@ echo "== install dual_hud_payload.bin =="
 cp /tmp/jiritsu/dual_hud_payload.bin $S/dual_hud_payload.bin
 sync
 if [ -f $S/dual_hud_payload.bin ]; then
-  echo -n "payload installed, bytes="
-  wc -c < $S/dual_hud_payload.bin
+  echo "payload installed:"
+  ls -l $S/dual_hud_payload.bin 2>/dev/null
 else
   echo "PAYLOAD INSTALL FAILED (dualhud payload unavailable; dualhud 为实验功能，可忽略)"
 fi

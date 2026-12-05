@@ -1,5 +1,7 @@
 @echo off
 chcp 936 >nul 2>&1
+set "PYTHONIOENCODING=gbk"
+set "PYTHONUTF8=0"
 setlocal enabledelayedexpansion
 title A7M3 拓展菜单 · 稳定版控制台 v2.20
 color 0A

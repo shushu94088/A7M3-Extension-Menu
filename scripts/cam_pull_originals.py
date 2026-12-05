@@ -7,7 +7,8 @@ PKG = os.path.dirname(HERE)
 CAMTOOL = os.environ.get('CAMTOOL', os.path.join(PKG, 'tools', 'camtool-win'))
 sys.path.insert(0, CAMTOOL)
 os.environ.setdefault('PMCA_ROOT', os.path.join(CAMTOOL, 'Sony-PMCA-RE-master'))
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if os.environ.get('PYTHONIOENCODING') is None:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 import usb.backend.libusb0  # noqa: E402
 import jiritsu_lib as jl  # noqa: E402

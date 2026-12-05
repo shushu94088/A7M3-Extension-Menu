@@ -1,4 +1,6 @@
 chcp 936 >nul 2>&1
+set "PYTHONIOENCODING=gbk"
+set "PYTHONUTF8=0"
 @echo off
 cd /d "%~dp0"
 echo ============================================================
