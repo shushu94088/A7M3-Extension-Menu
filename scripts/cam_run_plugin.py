@@ -60,6 +60,8 @@ R_INJ = REMOTE + '/injector'
 PAYLOAD = os.path.join(WS, 'payload', 'libJit_exec.so')
 INJECTOR = os.path.join(HERE, 'injector', 'injector')
 PLUGIN = os.environ.get('PLUGIN_PATH') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugins', 'm3_tab7d.so')
+_plist = os.environ.get('PLUGIN_PATHS')
+PLUGINS = [x.strip() for x in _plist.split(';') if x.strip()] if _plist else [PLUGIN]
 OUT = REMOTE + '/out_plugin.txt'
 
 # flash 里用固定名（不累积）；RAM 里用唯一名（保证 dlopen 真正重新加载/执行构造函数）
@@ -69,36 +71,50 @@ BT_NAME = 'plugin_%s.so' % TAG
 R_PLUGIN = REMOTE + '/' + NAME
 BT_PLUGIN = '/tmp_bt/' + BT_NAME
 
-CMD = (
-    '#!/bin/sh\n'
-    'exec > /tmp/jiritsu/out_plugin.txt 2>&1\n'
-    'S=/tmp_bt\n'
-    'if ! touch $S/.wt 2>/dev/null; then\n'
-    '  mount -t tmpfs -o size=2048k none /tmp_bt 2>/dev/null\n'
-    '  touch $S/.wt 2>/dev/null || S=/tmp/jiritsu\n'
-    'fi\n'
-    'rm -f $S/.wt $S/plugin_*.so /tmp/jiritsu/*_v*.so 2>/dev/null\n'
-    'df -k /tmp 2>/dev/null | tail -2\n'
-    'IM=""\n'
-    'for d in /proc/[0-9]*; do\n'
-    '  n=$(cat $d/comm 2>/dev/null)\n'
-    '  if [ "$n" = "im.elf" ]; then IM=$d; fi\n'
-    'done\n'
-    'echo "im=$IM"\n'
-    'cp /tmp/jiritsu/injector $S/injector\n'
-    'chmod +x $S/injector\n'
-    'cp /tmp/jiritsu/%s $S/plugin_%s.so\n'
-    'rm -f $S/addon.log /tmp/m3_probe_test.log\n'
-    'P=${IM#/proc/}\n'
-    'echo "P=$P"\n'
-    'echo "stage=$S"\n'
-    '$S/injector $P $S/plugin_%s.so\n'
-    'echo "injector_rc=$?"\n'
-    'sleep 1\n'
-    'echo "== addon.log =="\n'
-    'cat $S/addon.log 2>/dev/null\n'
-    'echo "== done =="\n'
-) % (NAME, TAG, TAG)
+def build_cmd(n):
+    L = [
+        '#!/bin/sh\n',
+        'exec > /tmp/jiritsu/out_plugin.txt 2>&1\n',
+        'S=/tmp_bt\n',
+        'if ! touch $S/.wt 2>/dev/null; then\n',
+        '  mount -t tmpfs -o size=2048k none /tmp_bt 2>/dev/null\n',
+        '  touch $S/.wt 2>/dev/null || S=/tmp/jiritsu\n',
+        'fi\n',
+        'rm -f $S/.wt $S/*.so /tmp/jiritsu/*_v*.so 2>/dev/null\n',
+        'df -k /tmp 2>/dev/null | tail -2\n',
+        'IM=""\n',
+        'for d in /proc/[0-9]*; do\n',
+        '  n=$(cat $d/comm 2>/dev/null)\n',
+        '  if [ "$n" = "im.elf" ]; then IM=$d; fi\n',
+        'done\n',
+        'echo "im=$IM"\n',
+        'cp /tmp/jiritsu/injector $S/injector\n',
+        'chmod +x $S/injector\n',
+        'rm -f $S/addon.log /tmp/m3_probe_test.log\n',
+        'P=${IM#/proc/}\n',
+        'echo "P=$P"\n',
+        'echo "stage=$S"\n',
+        'fail=0\n',
+    ]
+    for k in range(n):
+        L += [
+            'cp /tmp/jiritsu/p%d.so $S/p%d.so\n' % (k, k),
+            'chmod +x $S/p%d.so\n' % k,
+            'echo "== plugin %d =="\n' % k,
+            '$S/injector $P $S/p%d.so\n' % k,
+            'rc=$?\n',
+            'echo "PLUGIN %d rc=$rc"\n' % k,
+            '[ $rc -ne 0 ] && fail=1\n',
+            'sleep 1\n',
+        ]
+    L += [
+        'echo "ALL_OK=$fail"\n',
+        'echo "PLUGIN_SEGS=$(grep -c plugin_v /proc/$P/maps 2>/dev/null)"\n',
+        'echo "== addon.log =="\n',
+        'cat $S/addon.log 2>/dev/null\n',
+        'echo "== done =="\n',
+    ]
+    return ''.join(L).encode()
 
 
 def write_file(j, path, data):
@@ -125,11 +141,14 @@ def main():
     time.sleep(0.6)
     blob = open(PAYLOAD, 'rb').read()
     inj = open(INJECTOR, 'rb').read()
-    plugin = open(PLUGIN, 'rb').read()
-    print('plugin:', NAME, len(plugin), 'B')
+    datas = []
+    for pp in PLUGINS:
+        datas.append((os.path.basename(pp), open(pp, 'rb').read()))
     print('injector:', write_file(j, R_INJ, inj))
-    print('plugin:', write_file(j, R_PLUGIN, plugin))
-    print('run.sh:', write_file(j, R_RUN, CMD.encode()))
+    for idx, (nm, data) in enumerate(datas):
+        print('plugin[%d]: %s %d B' % (idx, nm, len(data)),
+              write_file(j, '/tmp/jiritsu/p%d.so' % idx, data))
+    print('run.sh:', write_file(j, R_RUN, build_cmd(len(datas))))
     print('libJit:', write_file(j, R_LIB, blob))
     time.sleep(3.0)
 
@@ -152,7 +171,9 @@ def main():
 
     print('out len=%d' % len(out))
     text = out.decode('utf-8', 'replace') if out else '(no output)'
-    print(text[:16000])
+    for idx, (nm, _d) in enumerate(datas):
+        text = text.replace('== plugin %d ==' % idx, '== %s ==' % nm)
+    print(text[:20000])
     try:
         os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
         open(os.path.join(HERE, 'out', 'last_plugin_out.txt'), 'w', encoding='utf-8').write(text)

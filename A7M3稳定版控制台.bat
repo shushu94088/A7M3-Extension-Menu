@@ -156,26 +156,20 @@ echo.
 echo [2/4] 挂载 /tmp_bt ...
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh"
 echo.
-echo [3/4] 注入插件（逐个）...
+echo [3/4] 注入插件（一次连接，批量注入 6 个）...
 set "INJFAIL="
-for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
-  if exist "%ROOT%plugins\%%S" (
-    set "PLUGIN_PATH=%ROOT%plugins\%%S"
-    echo   - %%S ...
-    "%PY%" "%ROOT%scripts\cam_run_plugin.py" > "%TEMP%\m3inj.log" 2>&1
-    findstr /C:"RESULT: dlopen OK" "%TEMP%\m3inj.log" >nul 2>nul
-    if errorlevel 1 (
-      echo     [!] 注入失败，错误输出：
-      type "%TEMP%\m3inj.log"
-      set "INJFAIL=1"
-    ) else (
-      echo     [OK]
-    )
-  )
+set "PLUGIN_PATHS=%ROOT%plugins\m3_tab7d.so;%ROOT%plugins\m3_sfx13.so;%ROOT%plugins\m3_touch_cfg.so;%ROOT%plugins\m3_pbfocus.so;%ROOT%plugins\m3_lut.so;%ROOT%plugins\m3_tabicon.so"
+"%PY%" "%ROOT%scripts\cam_run_plugin.py" > "%TEMP%\m3inj.log" 2>&1
+type "%TEMP%\m3inj.log"
+findstr /C:"ALL_OK=0" "%TEMP%\m3inj.log" >nul 2>nul
+if errorlevel 1 (
+  echo [X] 批量注入未全部成功（见上方日志）
+  set "INJFAIL=1"
+) else (
+  echo [OK] 6 个插件已批量注入
 )
 echo.
-echo [检查] 插件映射段数（期望 18 = 6 插件 x 3 段；少于此说明有插件没注入成功）...
-"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
+echo [检查] 插件映射段数见上方日志 PLUGIN_SEGS（期望 18 = 6 插件 x 3 段）。
 echo.
 echo [4/4] 从你的相机导出 LUT 基线（仅保存到本机 tools\originals.bin）...
 "%PY%" "%ROOT%scripts\cam_pull_originals.py"
@@ -256,16 +250,11 @@ goto MENU
 :DO_INJECT
 "%PY%" "%ROOT%scripts\cam_prep_v2.py" 2>nul
 "%PY%" "%ROOT%scripts\cam_shell.py" "%ROOT%scripts\inst_files.sh" 2>nul
-for %%S in (m3_tab7d.so m3_sfx13.so m3_touch_cfg.so m3_pbfocus.so m3_lut.so m3_tabicon.so) do (
-  if exist "%ROOT%plugins\%%S" (
-    set "PLUGIN_PATH=%ROOT%plugins\%%S"
-    "%PY%" "%ROOT%scripts\cam_run_plugin.py" >nul 2>&1
-  )
-)
+set "PLUGIN_PATHS=%ROOT%plugins\m3_tab7d.so;%ROOT%plugins\m3_sfx13.so;%ROOT%plugins\m3_touch_cfg.so;%ROOT%plugins\m3_pbfocus.so;%ROOT%plugins\m3_lut.so;%ROOT%plugins\m3_tabicon.so"
+"%PY%" "%ROOT%scripts\cam_run_plugin.py" >nul 2>&1
 "%PY%" "%ROOT%scripts\cam_pull_originals.py" >nul 2>&1
 echo.
-echo [检查] 插件映射段数（期望 18 = 6 插件 x 3 段；少于此说明有插件没注入成功）...
-"%PY%" "%ROOT%scripts\cam_shell.py" "grep -c plugin /proc/163/maps"
+echo [检查] 插件映射段数见上方日志 PLUGIN_SEGS（期望 18 = 6 插件 x 3 段）。
 echo.
 exit /b 0
 
