@@ -55,7 +55,7 @@
 
 | 版本 | 主要变化 |
 |---|---|
-| **v2.20** | **修复 SD 卡音效「列表里有、播放无声」**：扫描目录用 `SFX/`，播放却误读 `SHUTTER_SFX/`；已统一为 `SFX/`（旧 `SHUTTER_SFX/` 目录改名为 `SFX` 即可）。**自定义 LUT 上限 8 → 12 个**（不含「关闭」）。 |
+| **v2.20** | **修复 SD 卡音效「列表里有、播放无声」**：扫描目录用 `SFX/`，播放却误读 `SHUTTER_SFX/`；已统一为 `SFX/`（旧 `SHUTTER_SFX/` 目录改名为 `SFX` 即可）。**自定义 LUT 上限 8 → 12 个**（不含「关闭」）。**修复 LUT 应用后「恢复原厂色彩」失效**：新增可信原厂基线 `tools/factory.bin` 与强制恢复，详见 [docs/42](docs/42_lut_color_restore.md)。 |
 | **v2.19** | **修复 4.04 固件的通道状态误判**：旧 `health()` 通过 FileControl 读取 `/version.txt` 时返回 128，误报「通道无响应」。现在先挂载，再通过 Jiritsu 路径接口探测 `/tmp/jiritsu`。 |
 | **v2.18** | 工具链稳定性修复：`jiritsu_lib` 修复 `libusb_backend()` 局部变量崩溃、`health()` 误判（不再盲目 USB reset）、MSC 认证断言明确报错；`cam_shell`/`cam.py` 执行通道加**唯一 RID 哨兵**（杜绝陈旧输出）+ **载荷换尺寸重试**（破 dlopen 缓存）+ 挂载写探针；所有 bat 加 `chcp 936`（修复 65001 系统乱码） |
 | **v2.16** | **修复 USB 预检误判**：海量存储器 PID 实为 `0x0C02`（此前误写成 `0x0D95`，导致正常模式也被拦）；**修复 `cam_shell.py` / `cam_prep_v2.py` 缺 `__main__` 导致 [2] 的"上传音效/挂载"两步静默空跑** |
